@@ -2,7 +2,12 @@
 
 Ein anderes Aussehen für „Satz für Satz“, zum Anschauen. **Die App selbst (`../satz-fuer-satz.html`) ist davon nicht betroffen.**
 
-Schwarzer Grund, jeder Satz ist eine Lichtröhre: gemacht heisst an. Upper leuchtet kalt, Lower warm, nicht geschaffte Sätze rot. Der grosse Knopf lädt sich während der Pause wieder auf.
+Schwarzer Grund, Licht heisst gemacht: auf der Startseite ein Licht pro Training der Woche, im Training eines pro Satz. Upper leuchtet kalt, Lower warm, nicht geschaffte Sätze rot. Sonst gibt es keine Farbe.
+
+- Im Training stehen oben immer alle Übungen mit Namen, auch wenn man scrollt. Antippen wechselt die Übung.
+- Darunter steht alles bei jeder Übung am selben Ort: Name, Sätze, Notiz, eine grosse Zeile, Hauptknopf.
+- Die grosse Zeile zeigt „40 kg × 7“ und in der Pause die Restzeit. Der Hauptknopf lädt sich in der Pause wieder auf.
+- Selten Gebrauchtes liegt hinter „⋯“: Video, Notiz, Gewicht, „Später machen“.
 
 ## Bauen
 

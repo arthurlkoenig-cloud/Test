@@ -1,65 +1,12 @@
-/* ---------- Licht: eine Röhre pro Satz ---------- */
-/* Wie hoch ein Satz leuchtet: 1 = geschafft, darunter der Anteil der verlangten Wiederholungen, 0 = dunkel. */
-const glow = s => !s ? 0 : s.ok ? 1 : s.r && s.goal ? Math.max(.15, Math.min(.9, s.r / s.goal)) : 0;
-const light = s => ({h:glow(s), bad:!!s && !s.ok});
-/* Geplante Sätze eines Trainings, Übung für Übung. of(id) liefert die gemachten. */
-const lights = (type, of) => PLAN[type].map(id => {
-  const sets = of(id) || [];
-  return Array.from({length:Math.max(S.ex[id].sets, sets.length)}, (_, i) => light(sets[i]));
-});
-const tube = x => `<i class="${x.h ? 'an' : ''}${x.bad ? ' rot' : ''}" style="--h:${Math.round(x.h * 100)}%"></i>`;
-const strokes = (type, groups) => `<span class="strich ${type}" aria-hidden="true">${groups.map(g => `<span>${g.map(tube).join('')}</span>`).join('')}</span>`;
-
-/* Grosse Lichtwand auf der Startseite und nach dem Training. Alle Masse in ganzen Gerätepixeln,
-   sonst wirkt das feine Muster fleckig. */
-let wall = null, wallLit = 0, wallSize = '';
-function paintWall(again) {
-  const el = $('#wand');
-  if (!el || !wall) return;
-  const px = window.devicePixelRatio || 1, W = Math.floor(el.clientWidth * px), H = Math.floor(el.clientHeight * px), size = W + 'x' + H;
-  if (W < 40 || H < 40 || (again && size === wallSize)) return;
-  wallSize = size;
-  const n = wall.reduce((k, g) => k + g.sets.length, 0), gaps = Math.max(1, wall.length - 1);
-  /* Wenige Sätze bleiben nah beisammen statt sich über die ganze Breite zu verteilen. */
-  const pitch = Math.max(2, Math.floor(Math.min((W - gaps * 8 * px) / n, 20 * px))), w = Math.max(1, Math.round(Math.min(pitch * .56, 12 * px)));
-  const gap = Math.floor(Math.min((W - n * pitch + wall.length * (pitch - w)) / gaps, wall[0].next == null ? 28 * px : W));
-  const floor = Math.round(Math.min(34 * px, H * .17)), h = H - floor;
-  let x = 0, off = '', on = '', lit = 0;
-  const halos = [];
-  const names = document.querySelectorAll('.namen span');
-  wall.forEach((g, i) => {
-    const from = x;
-    let end = x;
-    if (names[i]) names[i].style.left = Math.min(x / px, el.clientWidth - names[i].offsetWidth) + 'px';
-    for (const s of g.sets) {
-      const top = Math.round(h * (1 - s.h)), kind = s.bad ? 'rot' : g.type;
-      if (s.h < 1) off += `<rect class="${g.next ? 'dran ' + g.type : 'aus'}" x="${x}" y="0" width="${w}" height="${h}" rx="${w / 2}"/>`;
-      if (s.h) {
-        on += `<rect x="${x}" y="${top}" width="${w}" height="${h - top}" rx="${w / 2}" fill="url(#an-${kind})"/><rect x="${x}" y="${h + 2 * px}" width="${w}" height="${floor - 2 * px}" rx="${w / 2}" fill="url(#boden-${kind})"/>`;
-        end = x + w; lit++;
-      }
-      x += pitch;
-    }
-    const near = halos[halos.length - 1];
-    if (end > from) near && near.type === g.type ? near.end = end : halos.push({type:g.type, from, end});
-    x += gap - (pitch - w);
-  });
-  const halo = halos.map(o => `<ellipse cx="${(o.from + o.end) / 2}" cy="${h * .52}" rx="${(o.end - o.from) / 2 + 58 * px}" ry="${h * .72}" fill="url(#hof-${o.type})"/>`).join('');
-  const defs = [['upper', '#d5e4ff', '#3d83ff'], ['lower', '#ffe0b0', '#ff962b'], ['rot', '#ffb9b2', '#ff4a3a']].map(([k, core, hof]) =>
-    `<linearGradient id="an-${k}" x2="0" y2="1"><stop stop-color="${core}"/><stop offset=".48" stop-color="${k === 'rot' ? '#ffe4e1' : '#fff'}"/><stop offset="1" stop-color="${core}"/></linearGradient>
-     <linearGradient id="boden-${k}" x2="0" y2="1"><stop stop-color="${core}" stop-opacity=".34"/><stop offset="1" stop-color="${hof}" stop-opacity="0"/></linearGradient>
-     <radialGradient id="hof-${k}"><stop stop-color="${hof}" stop-opacity=".5"/><stop offset=".55" stop-color="${hof}" stop-opacity=".16"/><stop offset="1" stop-color="${hof}" stop-opacity="0"/></radialGradient>`).join('');
-  const box = `viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"`;
-  el.innerHTML = `<svg ${box}>${off}</svg><svg class="leucht" ${box}><defs>${defs}</defs>${halo}${on}</svg>`;
-  el.classList.toggle('zuendet', !again && lit > wallLit);
-  wallLit = lit;
-}
+/* ---------- Lichter: jedes ist ein Satz, an heisst gemacht ---------- */
+const lamp = (s, fresh) => `<i class="${!s ? '' : s.ok ? 'an' : 'an rot'}${fresh ? ' neu' : ''}"></i>`;
+const lamps = (sets, n, fresh) => `<span class="lampen" aria-hidden="true">${Array.from({length:Math.max(n, sets.length)}, (_, k) => lamp(sets[k], fresh && k === sets.length - 1)).join('')}</span>`;
 
 /* ---------- Anzeigen ---------- */
 const icon = path => `<svg class="zeichen" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 const ICON = {
   back:icon('M14.5 5.5 8 12l6.5 6.5'), down:icon('m6.5 9.5 5.5 5.5 5.5-5.5'), minus:icon('M5.5 12h13'), plus:icon('M5.5 12h13M12 5.5v13'),
-  video:icon('M6 5.5v13L17 12z'), note:icon('M5 19h14M7 15l1-3.5 8-8 2.5 2.5-8 8z'), later:icon('M5 6.5 13 12l-8 5.5zM18 6v12')
+  more:'<svg class="zeichen punkte" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>'
 };
 function tabs() {
   const t = (v, label) => `<button data-a="tab" data-v="${v}"${view === v ? ' aria-current="page"' : ''}>${label}</button>`;
@@ -73,44 +20,29 @@ const weightText = sets => [...new Set(sets.map(s => s.w))].map(kg).join(' / ') 
 const head = title => `<header class="top"><h1>${title}</h1>${syncTag(false)}</header>`;
 
 function vHome() {
-  const sessions = allSessions(), week = thisWeek(), a = S.active.v, turn = ROT[planPos()];
+  const sessions = allSessions(), week = thisWeek(), a = S.active.v, turn = ROT[planPos()], weeks = streak(sessions, Date.now());
   const type = a ? a.type : (pick || turn);
-  let p = planPos(), names = '';
-  wall = [];
+  let p = planPos(), plates = '';
   for (let i = 0; i < 5; i++) {
-    const s = week[i], next = i === week.length, planned = s ? null : ROT[p++ % 5], t = s ? s.type : next && a ? a.type : planned;
-    const sets = lights(t, id => s ? (s.ex.find(e => e.id === id) || {}).sets : next && a && a.data[id] && a.data[id].sets).flat();
-    if (s) for (const e of s.ex) if (!PLAN[t].includes(e.id)) sets.push(...e.sets.map(light));
-    wall.push({type:t, sets, next});
-    names += `<span role="img" class="plate${s ? ' done ' + t : next ? ' next' : ''}" aria-label="${DAY[t]} ${s ? 'erledigt' : 'offen'}">${DAY[t]}</span>`;
+    const s = week[i], next = i === week.length, planned = s ? null : ROT[p++ % 5];
+    const t = s ? s.type : next && a ? a.type : planned;
+    plates += `<div role="img" class="feld plate ${t}${s ? ' done' : next ? ' next' : ''}" aria-label="${DAY[t]} ${s ? 'erledigt' : 'offen'}"><b>${DAY[t]}</b></div>`;
   }
-  const size = `${PLAN[type].length} Übungen, ${PLAN[type].reduce((n, id) => n + S.ex[id].sets, 0)} Sätze`;
   const title = a
-    ? `<div class="wahl lauf"><span>${DAY[a.type]} läuft</span></div>
-       <p class="muted">Begonnen ${fmtDate(a.start)}, ${doneSets(a)} von ${allSets(a)} Sätzen.</p>
+    ? `<div class="wahl"><span>${DAY[a.type]} läuft</span></div>
+       <p class="muted">${doneSets(a)} von ${allSets(a)} Sätzen, begonnen ${fmtDate(a.start)}</p>
        <div class="taten"><button data-a="save-open">Speichern</button><button data-a="discard">Verwerfen</button></div>`
     : `<div class="wahl" role="group" aria-label="Training wählen">${['upper', 'lower'].map(t => `<button data-a="pick" data-v="${t}" aria-pressed="${t === type}">${DAY[t]}</button>`).join('')}</div>
-       <p class="muted">${type === turn ? `${DAY[type]} ist dran: ${size}.` : `${size}. Dran wäre ${DAY[turn]}.`}</p>`;
+       ${type === turn ? '' : `<p class="muted">Dran wäre ${DAY[turn]}.</p>`}`;
   const rows = PLAN[type].map(id => {
-    const c = S.ex[id];
-    let tag = '';
-    if (c.deload != null) tag = '<span class="tag warn">3× nicht geschafft</span>';
-    else if (c.fails) tag = `<span class="tag warn">${c.fails}× nicht geschafft</span>`;
-    return `<li><div>${DEF[id].n}${tag}</div><div class="num">${c.w == null ? '<span class="tag">Gewicht offen</span>' : kg(c.w) + ' kg'}<span class="tag">${c.sets} × ${c.reps}</span></div></li>`;
+    const c = S.ex[id], fails = c.deload != null ? 3 : c.fails;
+    return `<li><div>${DEF[id].n}${fails ? `<span class="tag warn">${fails}× nicht geschafft</span>` : ''}</div>
+      <span class="mal">${c.sets} × ${c.reps}</span><span class="num">${c.w == null ? 'offen' : kg(c.w) + ' kg'}</span></li>`;
   }).join('');
   return head('Satz für Satz') + `<main id="main" data-view="home">
-    <div class="erste">
-      <div>${title}</div>
-      <div class="wand" id="wand" role="img" aria-label="Diese Woche: jeder Strich ist ein Satz"></div>
-      <div class="namen">${names}</div>
-      <div class="stats">
-        <div class="stat"><b>${week.length}/5</b><span>diese Woche</span></div>
-        <div class="stat"><b>${streak(sessions, Date.now())}</b><span>Wochen-Streak</span></div>
-        <div class="stat"><b>${sessions.length}</b><span>${sessions.length === 1 ? 'Training' : 'Trainings'}</span></div>
-      </div>
-    </div>
-    <h3>Übungen</h3>
-    <ul class="list">${rows}</ul>
+    <div class="woche"><div class="felder">${plates}</div>
+      <p class="zeile small"><span>${week.length} von 5 diese Woche</span>${weeks ? `<span>Streak: ${many(weeks, 'Woche', 'Wochen')}</span>` : ''}</p></div>
+    <div>${title}<ul class="list tafel">${rows}</ul></div>
   </main>
   <div class="dock">${a
     ? `${restOn(a) ? '<p id="restHome"></p>' : ''}<button class="primary" data-a="resume">Weitermachen</button>`
@@ -135,81 +67,69 @@ function stepper(id, text, step, unit) {
     ${button(-1, ICON.minus, 'weniger')}${button(1, ICON.plus, 'mehr')}</div>`;
 }
 
-/* Eine Übung in der Reihe: die aktuelle mit grossen Feldern (antippen = korrigieren), die anderen als schmale Röhren. */
-let litSeen = null, stripCur = null;
-function stripGroup(a, id, i) {
-  const c = S.ex[id], d = a.data[id] || {sets:[], failed:false}, n = Math.max(c.sets, d.sets.length);
-  const cells = Array.from({length:n}, (_, k) => {
-    const s = d.sets[k], x = light(s), key = `${a.id}:${id}:${k}`, fresh = s && litSeen && !litSeen.has(key) ? ' neu' : '';
-    if (s && litSeen) litSeen.add(key);
-    if (i !== a.cur) return tube(x).replace('class="', `class="${fresh ? 'neu ' : ''}`);
-    if (!s) return `<div role="img" class="set${k === d.sets.length ? ' now' : ''}" aria-label="Satz ${k + 1} offen"><b>${c.w == null ? '' : c.reps}</b></div>`;
-    return `<button class="set ${s.ok ? 'ok' : 'no rot'}${x.h > .3 ? ' hell' : ''}${fresh}" style="--h:${Math.round(x.h * 100)}%" data-a="fix" data-v="${k}" aria-label="Satz ${k + 1}: ${s.ok ? 'geschafft' : 'nicht geschafft'}${s.r == null ? '' : `, ${many(s.r, 'Wiederholung', 'Wiederholungen')}`}. Ändern"><b>${s.r == null ? '✕' : s.r}</b></button>`;
-  }).join('');
-  const cls = `grp${d.failed ? ' rot' : ''}`;
-  return i === a.cur ? `<div class="${cls} cur" style="--n:${n}">${cells}</div>`
-    : `<button class="${cls} chip" style="--n:${n}" data-a="jump" data-v="${i}"><span class="vh">${DEF[id].s}, ${d.sets.length} von ${c.sets} Sätzen</span>${cells}</button>`;
-}
+/* Oben im Training: alle Übungen mit Namen, darunter ihre Sätze als kleine Lichter. Antippen wechselt die Übung. */
+const board = (a, fresh) => order(a).map((id, i) => {
+  const sets = a.data[id] ? a.data[id].sets : [], n = S.ex[id].sets;
+  return `<button class="chip${isDone(a, id) ? ' fertig' : ''}" data-a="jump" data-v="${i}"${i === a.cur ? ' aria-current="step"' : ''}><span>${DEF[id].s}</span>${lamps(sets, n, fresh === id)}<span class="vh">${sets.length} von ${n} Sätzen</span></button>`;
+}).join('');
+/* Die Sätze der aktuellen Übung als grosse Felder mit den Wiederholungen. Ein gemachtes antippen korrigiert es. */
+const fields = (sets, n, reps, goal, fresh) => Array.from({length:Math.max(n, sets.length)}, (_, k) => {
+  const s = sets[k], now = k === sets.length;
+  if (!s) return `<div role="img" class="feld set${now ? ' now' : ''}" aria-label="Satz ${k + 1} offen"><b>${now ? reps : goal}</b></div>`;
+  return `<button class="feld set ${s.ok ? 'ok' : 'no rot'}${fresh && k === sets.length - 1 ? ' neu' : ''}" data-a="fix" data-v="${k}" aria-label="Satz ${k + 1}: ${s.ok ? 'geschafft' : 'nicht geschafft'}${s.r == null ? '' : `, ${many(s.r, 'Wiederholung', 'Wiederholungen')}`}. Ändern"><b>${s.r == null ? '✕' : s.r}</b></button>`;
+}).join('');
 
 /* Hinweis, falls der Bildschirm nicht wach bleiben darf. */
 const wakeHint = () => `<p class="small" id="wake"${wake === 'no' ? '' : ' hidden'}>Der Bildschirm kann hier ausgehen. Stell die automatische Sperre länger ein.</p>`;
 
 function vTrain() {
-  const a = S.active.v, o = order(a), id = o[a.cur], c = S.ex[id], def = DEF[id];
-  const d = a.data[id] || {sets:[], failed:false};
-  const done = isDone(a, id), open = nextOpen(a), resting = restOn(a);
-  const strip = o.map((x, i) => stripGroup(a, x, i)).join('');
+  const a = S.active.v, o = order(a), id = o[a.cur], c = S.ex[id], def = DEF[id], sets = a.data[id] ? a.data[id].sets : [];
+  const done = isDone(a, id), open = nextOpen(a), resting = restOn(a), reps = adj != null ? adj : c.reps, w = kg(c.w), memo = memoOf(id);
+  const fresh = a.acts.length > actsSeen ? a.acts[a.acts.length - 1].id : null;
+  actsSeen = a.acts.length;
 
-  let deload = '';
-  if (c.deload != null && c.deload < c.w && !done) deload = `<div class="card alert"><p>${c.fails}× nicht geschafft.<b>Lieber ${kg(c.deload)} kg nehmen?</b></p>
-    <button class="secondary" data-a="deload-yes" data-v="${id}">Ja</button><button class="secondary" data-a="deload-no" data-v="${id}">Nein</button></div>`;
-  let warm = '';
-  if (c.w >= 4 * c.step && c.rest >= 150 && !d.sets.length) {
+  let hint = '';
+  if (c.w >= 4 * c.step && c.rest >= 150 && !sets.length) {
     const r = f => kg(Math.round(c.w * f / c.step) * c.step);
-    warm = `<p class="small">Aufwärmen ohne Zählen: <span class="nb">8 × ${r(0.5)} kg</span>, dann <span class="nb">4 × ${r(0.75)} kg</span></p>`;
+    hint = `<p class="small">Aufwärmen ohne Zählen: <span class="nb">8 × ${r(0.5)} kg</span>, dann <span class="nb">4 × ${r(0.75)} kg</span></p>`;
   }
-  const jump = c.w != null && jumpAt(c) > topReps(c)
-    ? `<p class="small">Der Sprung auf ${kg(c.w + c.step)} kg ist gross: Das Gewicht geht erst ab ${jumpAt(c)} Wiederholungen hoch.</p>` : '';
-  const memo = memoOf(id);
-  const can = !done && c.w != null && open !== -1;
-  const undo = a.acts.length ? '<button class="ghost" data-a="undo">Rückgängig</button>' : '';
+  if (c.w != null && jumpAt(c) > topReps(c)) hint += `<p class="small">Der Sprung auf ${kg(c.w + c.step)} kg ist gross: Das Gewicht geht erst ab ${jumpAt(c)} Wiederholungen hoch.</p>`;
 
-  const w = kg(c.w), reps = adj != null ? adj : c.reps, last = lastEntry(id);
-  const lastLine = last ? `<span class="letzte">Letztes Mal ${weightText(last.sets)} mit ${repsText(last.sets)}</span>` : '<span class="letzte"></span>';
-  const big = `<div class="gross"><button${can ? '' : ' class="fertig"'} data-a="weight" data-v="${id}"${w.length > 4 ? ' data-lang' : ''} aria-label="Gewicht ${w} kg ändern"><span>${w}</span><span class="einheit">kg</span></button>${resting ? '<div class="zeit" role="timer"><span id="restTime"></span></div>' : ''}</div>`;
-  const info = (text) => `<div class="info">${text}${resting ? `<div class="zeile regler"><button data-a="rest" data-v="-15" aria-label="15 Sekunden kürzer">−15 s</button><button data-a="rest" data-v="15" aria-label="15 Sekunden länger">+15 s</button><button data-a="rest-skip">Pause beenden</button></div>
-      <span class="vorbei">Pause vorbei</span>` : ''}</div>`;
+  const deload = c.deload != null && c.deload < c.w && !done ? `<div class="card alert"><p>${c.fails}× nicht geschafft.<b>Lieber ${kg(c.deload)} kg nehmen?</b></p>
+    <button class="secondary" data-a="deload-yes" data-v="${id}">Ja</button><button class="secondary" data-a="deload-no" data-v="${id}">Nein</button></div>` : '';
+
+  /* Eine grosse Zeile: Gewicht mal Wiederholungen, in der Pause die Restzeit. Der Regler daneben ändert, was gross dasteht. */
+  const control = (cls, action, step, unit, less, more) => `<div class="regler ${cls}"><button data-a="${action}" data-v="${-step}" aria-label="${less}">${ICON.minus}</button><span aria-hidden="true">${unit}</span><button data-a="${action}" data-v="${step}" aria-label="${more}">${ICON.plus}</button></div>`;
+  const time = resting ? '<span id="restTime" role="timer"></span>' : '', seconds = resting ? control('p', 'rest', 15, '15 s', '15 Sekunden kürzer', '15 Sekunden länger') : '';
+  const digits = (w + reps).replace(',', '').length + (w.includes(',') ? .45 : 0);
+  const value = `<div class="wert o${done ? ' fertig' : ''}" style="--z:${digits}"><button data-a="weight" data-v="${id}" aria-label="Gewicht ${w} kg ändern">${w}<small>kg</small></button><span class="mal">×</span><span aria-live="polite">${reps}</span></div>`;
+  const after = resting ? '<span class="l vorbei">Pause vorbei</span><button class="l" data-a="rest" data-v="15" aria-label="15 Sekunden länger">+15 s</button>' : '';
   /* Der Text liegt doppelt: hell auf der leeren Röhre, dunkel auf dem geladenen Teil. */
   const main = (attrs, text) => `<button class="primary" ${attrs}><span>${text}</span><span class="voll" aria-hidden="true">${text}</span></button>`;
+  const foot = left => `<div class="zeile">${resting ? '<button class="ghost p" data-a="rest-skip">Pause beenden</button>' : ''}${left || '<span class="o"></span>'}${a.acts.length ? '<button class="ghost" data-a="undo">Rückgängig</button>' : ''}</div>`;
+  /* Klassen: p nur in der Pause, o nur ausserhalb, l nur gleich nach der Pause, n dann gerade nicht. */
   let dock;
-  if (open === -1) {
-    dock = big + info(`<span class="letzte">Alle Sätze gemacht</span>`) + main('data-a="finish"', 'Training speichern') + `<div class="zeile"><span></span>${undo}</div>`;
-  } else if (done) {
-    dock = big + info(`<span class="letzte">Alle ${c.sets} Sätze gemacht</span>`) + main(`data-a="jump" data-v="${open}"`, `Weiter: ${DEF[o[open]].s}`)
-      + `<div class="zeile">${missed(d) ? '<span></span>' : `<button class="ghost" data-a="mark-fail">${d.failed ? 'Doch geschafft' : 'Doch nicht geschafft'}</button>`}${undo}</div>`;
-  } else if (c.w == null) {
-    dock = (resting ? `<div class="gross"><div class="zeit" role="timer"><span id="restTime"></span></div></div>${info('')}` : '')
-      + `<p class="frage">Erstes Mal: Mit welchem Gewicht startest du?</p>
-         <p class="small">Ziel sind ${c.sets} × ${c.reps}. Nimm so viel, dass nach jedem Satz noch 2 bis 3 Wiederholungen möglich wären.</p>`
-      + stepper('startW', drafts[id] || '', c.step, 'kg') + `<button class="primary" data-a="start-weight" data-v="${id}">Gewicht speichern</button>
-      <div class="zeile"><button class="ghost" data-a="later">Später machen</button>${undo}</div>`;
+  if (!done && c.w == null) {
+    dock = `${resting ? `<div class="info p"><p><span>Pause ${time}</span></p>${seconds}</div>` : ''}
+      <p class="frage">Erstes Mal: Mit welchem Gewicht startest du?</p>
+      <p class="small">Ziel sind ${c.sets} × ${c.reps}. Nimm so viel, dass nach jedem Satz noch 2 bis 3 Wiederholungen möglich wären.</p>`
+      + stepper('startW', drafts[id] || '', c.step, 'kg') + `<button class="primary" data-a="start-weight" data-v="${id}">Gewicht speichern</button>` + foot();
   } else {
-    dock = big + info(lastLine) + `<div class="stepper"><div class="val" aria-live="polite"><button class="vorsatz" data-a="weight" data-v="${id}" aria-label="Gewicht ${w} kg ändern">${w} kg</button><span class="mal">×</span>${reps}<small>${reps === c.reps ? 'Wdh.' : `Wdh., Ziel ${c.reps}`}</small></div>
-        <button data-a="reps" data-v="-1" aria-label="Eine Wiederholung weniger">${ICON.minus}</button>
-        <button data-a="reps" data-v="1" aria-label="Eine Wiederholung mehr">${ICON.plus}</button></div>`
-      + main('data-a="done"', 'Satz gemacht') + `<div class="zeile"><button class="ghost" data-a="fail">Nicht geschafft</button>${undo}</div>`;
+    const last = done ? null : lastEntry(id), lastW = last && weightText(last.sets);
+    const text = open === -1 ? 'Alle Sätze gemacht' : done ? `Alle ${c.sets} Sätze gemacht` : last ? `Letztes Mal ${lastW === w + ' kg' ? '' : lastW + ': '}<span class="nb">${repsText(last.sets)}</span>` : '';
+    const info = `<div class="info"><p><span class="o n">${text}</span>${resting ? `<button class="p" data-a="weight" data-v="${id}" aria-label="Danach ${w} kg mal ${reps}. Gewicht ändern">${done ? text : `Danach ${w} kg × ${reps}`}</button>` : ''}${after}</p>${done ? '' : control('o', 'reps', 1, 'Wdh.', 'Eine Wiederholung weniger', 'Eine Wiederholung mehr')}${seconds}</div>`;
+    dock = `<div class="gross">${value}${resting ? `<div class="zeit p">${time}</div>` : ''}</div>` + info + (open === -1 ? main('data-a="finish"', 'Training speichern') + foot()
+      : done ? main(`data-a="jump" data-v="${open}"`, `Weiter: ${DEF[o[open]].s}`) + foot(missed(a.data[id]) ? '' : `<button class="ghost o" data-a="mark-fail">${a.data[id].failed ? 'Doch geschafft' : 'Doch nicht geschafft'}</button>`)
+      : main('data-a="done"', 'Satz gemacht') + foot('<button class="ghost o" data-a="fail">Nicht geschafft</button>'));
   }
   return `<header class="top drei"><button class="zurueck" data-a="tab" data-v="home" aria-label="Zur Startseite">${ICON.back}</button>
-      <h1><button data-a="alle" aria-label="${DAY[a.type]}, Übung ${a.cur + 1} von ${o.length}. Alle anzeigen">${DAY[a.type]} <span>${a.cur + 1} von ${o.length}</span>${ICON.down}</button></h1>
-      <button class="ghost" data-a="end">Beenden</button></header>
-    <main id="main" data-view="train">
-      <div class="reihe" id="chips">${strip}</div>
-      <div class="titel"><h2 class="exname">${def.n}</h2>${def.note ? `<p class="small">${def.note}</p>` : ''}
-        ${memo ? `<button class="memo" data-a="memo" data-v="${id}"><span>${esc(memo)}</span></button>` : ''}
-        <div class="taten"><a class="video" href="${videoUrl(id)}" target="_blank" rel="noopener">${ICON.video}Video</a>
-          ${memo ? '' : `<button class="memo empty" data-a="memo" data-v="${id}">${ICON.note}Notiz</button>`}
-          ${can ? `<button data-a="later">${ICON.later}Später machen</button>` : ''}</div></div>
-      ${warm}${jump}
+      <h1>${DAY[a.type]}</h1><button class="ghost" data-a="end">Beenden</button></header>
+    <nav class="leiste" aria-label="Übungen">${board(a, fresh)}</nav>
+    <main id="main" data-view="train" data-uebung="${id}">
+      <h2 class="exname">${def.n}</h2>
+      <div class="felder saetze">${fields(sets, c.sets, reps, c.reps, fresh === id)}</div>
+      <div class="dazu"><div>${memo ? `<button class="memo" data-a="memo" data-v="${id}"><span>${esc(memo)}</span></button>` : ''}${def.note ? `<p class="small">${def.note}</p>` : ''}${hint}</div>
+        <button class="mehr" data-a="mehr" aria-label="Video, Notiz und mehr">${ICON.more}</button></div>
       ${wakeHint()}
       <p class="small">${syncTag(true)}</p>
     </main>
@@ -230,16 +150,13 @@ function vSummary() {
   const u = S.undo.v && S.undo.v.sid === rec.id ? S.undo.v : null;
   /* Alle Sätze geschafft: Dann lässt sich die Wertung hier umstellen. */
   const passed = id => { const d = u && u.ex[id] && u.active.data[id]; return !!d && outcome(Object.assign({}, d, {failed:false}), u.ex[id]) === 'success'; };
-  wall = rec.ex.map(e => ({type:rec.type, sets:e.sets.map(light)}));
   return head(`${DAY[rec.type]} gespeichert`) + `<main id="main" data-view="summary">
-      <div><div class="wahl lauf"><span>${many(setTotal(rec), 'Satz', 'Sätze')}</span></div>
-        <p class="muted">in ${many(minutes(rec), 'Minute', 'Minuten')}</p></div>
-      <div class="wand klein" id="wand" role="img" aria-label="Jeder Strich ist ein gemachter Satz"></div>
-      <h3>Beim nächsten Mal</h3>
+      <div><p class="satzzahl">${many(setTotal(rec), 'Satz', 'Sätze')}</p><p class="muted">in ${many(minutes(rec), 'Minute', 'Minuten')}</p></div>
+      <div><h3>Beim nächsten Mal</h3>${rec.ex.some(e => passed(e.id)) ? '<p class="small">Falsch gewertet? Tippe auf die Übung.</p>' : ''}</div>
       <div>${rec.ex.map(e => {
         const [cls, text, next] = resultText(e), key = 'r' + rec.id + e.id;
-        const line = `<span>${nameOf(e.id)}<span class="tag ${cls}">${text}</span></span><span class="num">${next}</span>`;
-        if (!passed(e.id)) return `<ul class="list weiter"><li>${line}</li></ul>`;
+        const line = `<span>${nameOf(e.id)}<span class="tag ${cls}">${lamps(e.sets, 0)}${text}</span></span><span class="num">${next}</span>`;
+        if (!passed(e.id)) return `<div class="fest">${line}</div>`;
         return `<details class="weiter" data-ex="${esc(key)}"${openEx.has(key) ? ' open' : ''}><summary>${line}</summary>
           <button class="mini" data-a="fail-after" data-v="${esc(e.id)}">${e.res === 'fail' ? 'Doch geschafft' : 'Nicht geschafft, Gewicht soll bleiben'}</button></details>`;
       }).join('')}</div>
@@ -256,26 +173,20 @@ function points(id) {
   }
   return out;
 }
-const W = 350, H = 178, PL = 34, PR = 8, PT = 12, PB = 26;
+const W = 350, H = 150, PL = 40, PR = 8, PT = 12, PB = 28;
 let plot = [];
 function chart(pts) {
-  let lo = Math.min(...pts.map(p => p.w)), hi = Math.max(...pts.map(p => p.w));
-  const raw = Math.max(hi - lo, 5) / 3;
-  const tickSize = [2.5, 5, 10, 20, 25, 50, 100].find(v => v >= raw) || 200;
-  lo = Math.max(0, Math.floor((lo - tickSize / 2) / tickSize) * tickSize);
-  hi = Math.ceil((hi + tickSize / 2) / tickSize) * tickSize;
-  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  const all = pts.map(p => p.w), lo = Math.min(...all), hi = Math.max(...all), t0 = pts[0].t, t1 = pts[pts.length - 1].t;
   const x = t => t1 === t0 ? (PL + W - PR) / 2 : PL + 6 + (t - t0) / (t1 - t0) * (W - PL - PR - 12);
-  const y = w => PT + (hi - w) / (hi - lo) * (H - PT - PB);
+  const y = w => hi === lo ? (PT + H - PB) / 2 : PT + (hi - w) / (hi - lo) * (H - PT - PB - 22);
   plot = pts.map(p => ({x:x(p.t), y:y(p.w), p}));
-  let grid = '';
-  for (let v = lo; v <= hi + 1e-9; v += tickSize) grid += `<line x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linie)" stroke-width="1"/><text x="0" y="${y(v) + 4}">${kg(v)}</text>`;
+  const guides = [...new Set([hi, lo])].map(v => `<line x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linie)" stroke-width="1"/><text x="0" y="${y(v) + 4}">${kg(v)}</text>`).join('');
   const short = t => new Date(t).toLocaleDateString('de-DE', {day:'2-digit', month:'2-digit'});
-  const xl = t1 === t0 ? `<text x="${x(t0)}" y="${H - 6}" text-anchor="middle">${short(t0)}</text>`
+  const dates = t1 === t0 ? `<text x="${x(t0)}" y="${H - 6}" text-anchor="middle">${short(t0)}</text>`
     : `<text x="${PL}" y="${H - 6}">${short(t0)}</text><text x="${W - PR}" y="${H - 6}" text-anchor="end">${short(t1)}</text>`;
   const last = plot[plot.length - 1], line = plot.map(q => q.x + ',' + q.y).join(' ');
   return `<svg class="chart" id="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gewichtsverlauf in kg">
-    <defs><linearGradient id="flaeche" x2="0" y2="1"><stop stop-color="var(--hof)" stop-opacity=".34"/><stop offset="1" stop-color="var(--hof)" stop-opacity="0"/></linearGradient></defs>${grid}${xl}
+    <defs><linearGradient id="flaeche" x2="0" y2="1"><stop stop-color="var(--hof)" stop-opacity=".34"/><stop offset="1" stop-color="var(--hof)" stop-opacity="0"/></linearGradient></defs>${guides}${dates}
     ${plot.length > 1 ? `<polygon points="${plot[0].x},${H - PB} ${line} ${last.x},${H - PB}" fill="url(#flaeche)"/>` : ''}
     <line id="cross" x1="${last.x}" x2="${last.x}" y1="${PT}" y2="${H - PB}" stroke="var(--ink-3)" stroke-width="1" visibility="hidden"/>
     <polyline points="${line}" fill="none" stroke="var(--hof)" stroke-opacity=".28" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
@@ -293,29 +204,23 @@ function readPoint(e) {
 }
 
 function vStats() {
-  const sessions = allSessions();
-  const pts = points(chartEx);
+  const sessions = allSessions(), pts = points(chartEx);
   let graph = '<p class="muted">Nach deinem ersten Training mit dieser Übung erscheint hier der Verlauf.</p>';
   if (pts.length) {
     const first = pts[0], last = pts[pts.length - 1], diff = round(last.w - first.w);
     graph = `<p class="readout" id="readout"><b>${kg(last.w)}<small>kg</small></b>${pts.length < 2 ? fmtDate(last.t) : diff === 0 ? 'unverändert seit ' + fmtDate(first.t) : (diff > 0 ? '+' : '−') + kg(Math.abs(diff)) + ' kg seit ' + fmtDate(first.t)}</p>${chart(pts)}
-      <ul class="list">${pts.slice(-5).reverse().map(p => `<li><div>${fmtDate(p.t)}</div><div class="num">${kg(p.w)} kg<span class="tag">${repsText(p.sets)} Wdh.</span></div></li>`).join('')}</ul>`;
+      <ul class="list tafel">${pts.slice(-3).reverse().map(p => `<li><div>${fmtDate(p.t)}</div><span class="mal">${repsText(p.sets)}</span><span class="num">${kg(p.w)} kg</span></li>`).join('')}</ul>`;
   }
   const opts = ['upper', 'lower'].map(t => `<optgroup label="${DAY[t]}">${PLAN[t].map(id => `<option value="${id}"${id === chartEx ? ' selected' : ''}>${DEF[id].n}</option>`).join('')}</optgroup>`).join('');
-  const hist = sessions.slice(-histMax).reverse().map(s => `<details class="past" data-ex="${esc(s.id)}"${openEx.has(s.id) ? ' open' : ''}>
-      <summary><span>${DAY[s.type]}<span class="tag">${fmtDate(s.t)}, ${minutes(s)} Min.</span></span>${strokes(s.type, s.ex.map(e => e.sets.map(light)))}<span class="vh">${many(setTotal(s), 'Satz', 'Sätze')}</span></summary>
-      <ul class="list">${s.ex.map(e => `<li><div>${nameOf(e.id)}</div><div class="num">${weightText(e.sets)}<span class="tag">${repsText(e.sets)} Wdh.</span></div></li>`).join('')}</ul>
+  const hist = sessions.slice(-histMax).reverse().map(s => `<details class="past ${s.type}" data-ex="${esc(s.id)}"${openEx.has(s.id) ? ' open' : ''}>
+      <summary><span class="art">${DAY[s.type]}</span><em>${fmtDate(s.t)}, ${minutes(s)} Min.</em></summary>
+      <ul class="list tafel">${s.ex.map(e => `<li><div>${nameOf(e.id)}</div><span class="mal">${repsText(e.sets)}</span><span class="num">${weightText(e.sets)}</span></li>`).join('')}</ul>
       <button class="ghost" data-a="delete" data-v="${esc(s.id)}">Training löschen</button></details>`).join('');
+  const stat = (n, label) => `<div class="stat"><b>${n}</b><span>${label}</span></div>`;
   return head('Übersicht') + `<main id="main" data-view="stats">
+    <div class="stats">${stat(thisWeek().length + '/5', 'diese Woche')}${stat(streak(sessions, Date.now()), 'Wochen-Streak')}${stat(sessions.length, sessions.length === 1 ? 'Training' : 'Trainings')}</div>
     <div class="verlauf"><div class="wahlfeld"><select id="exsel" aria-label="Übung wählen">${opts}</select>${ICON.down}</div>${graph}</div>
-    <h3>Letzte Trainings</h3>
-    <div class="stats">
-      <div class="stat"><b>${sessions.length}</b><span>${sessions.length === 1 ? 'Training' : 'Trainings'}</span></div>
-      <div class="stat"><b>${streak(sessions, Date.now())}</b><span>Wochen-Streak</span></div>
-      <div class="stat"><b>${thisWeek().length}/5</b><span>diese Woche</span></div>
-    </div>
-    <p class="small">Eine Woche zählt für den Streak ab 5 Trainings, Montag bis Sonntag.</p>
-    <div>${hist || '<p class="muted">Noch keine Trainings gespeichert.</p>'}</div>
+    <div><h3>Letzte Trainings</h3>${hist || '<p class="muted">Noch keine Trainings gespeichert.</p>'}</div>
     ${sessions.length > histMax ? '<button class="secondary" data-a="older">Ältere anzeigen</button>' : ''}
   </main>` + tabs();
 }
@@ -360,32 +265,22 @@ const VIEWS = {home:vHome, train:vTrain, summary:vSummary, stats:vStats, plan:vP
 function render() {
   const a = S.active.v;
   if (view === 'train' && !a) view = 'home';
-  const app = $('#app'), old = $('#main'), y = old && old.dataset.view === view ? old.scrollTop : 0;
+  const app = $('#app'), old = $('#main'), y = old ? old.scrollTop : 0;
   let day = a ? a.type : (pick || ROT[planPos()]);
   if (view === 'stats') day = PLAN.lower.includes(chartEx) ? 'lower' : 'upper';
   if (view === 'summary') { const rec = allSessions().find(s => s.id === summaryId); if (rec) day = rec.type; }
   document.body.dataset.day = day;
-  /* Beim ersten Zeichnen eines Trainings leuchten alle Sätze ohne Zündung. */
+  /* Nur ein eben gemachter Satz flackert an, nicht alle beim Öffnen. */
   const staged = view === 'train' && old && old.dataset.view === 'train';
-  if (!staged) litSeen = view === 'train' ? new Set(order(a).flatMap(id => (a.data[id] ? a.data[id].sets : []).map((_, k) => `${a.id}:${id}:${k}`))) : null;
+  if (!staged) actsSeen = Infinity;
   app.innerHTML = VIEWS[view]();
-  const m = $('#main'); if (m) m.scrollTop = y;
-  if (view === 'train') { if (staged) slideStrip(stripCur, a.cur); stripCur = a.cur; }
-  paintWall();
+  /* Dieselbe Seite bleibt, wo sie war. Eine andere Übung beginnt oben. */
+  const m = $('#main');
+  if (m && old && m.dataset.view === old.dataset.view && m.dataset.uebung === old.dataset.uebung) m.scrollTop = y;
   /* Neue Pause: Das Licht im Hauptknopf fliesst sichtbar ab, bevor es sich wieder auflädt. */
   const end = view === 'train' && restOn(a) ? a.rest.end : 0, full = staged && end && end !== restSeen && $('#rest .voll');
   restSeen = end;
   if (full) { full.parentNode.classList.add('laedt'); full.getBoundingClientRect(); }
   paintRest();
 }
-let restSeen = 0;
-/* Wechselt die Übung, gleitet die Reihe: Die neue geht auf, die alte zieht sich zusammen. */
-function slideStrip(from, to) {
-  const g = $('#chips').children;
-  if (from === to || !g[from] || !g[to]) return;
-  g[from].classList.add('cur'); g[to].classList.remove('cur');
-  g[to].getBoundingClientRect();
-  g[from].classList.remove('cur'); g[to].classList.add('cur');
-}
-new ResizeObserver(() => paintWall(true)).observe($('#app'));
-
+let restSeen = 0, actsSeen = 0;

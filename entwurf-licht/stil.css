@@ -1,5 +1,5 @@
-/* Gestaltung: ein dunkler Raum mit Lichtröhren. Eine Röhre ist ein Satz, geschafft heisst: Licht an.
-   Upper leuchtet kalt, Lower warm, sonst gibt es keine Farbe. Pro Ansicht zählt eine grosse Zahl. */
+/* Gestaltung: schwarzer Grund, Licht heisst gemacht. Auf der Startseite steht ein Licht für ein Training, im Training für einen Satz.
+   Upper leuchtet kalt, Lower warm, sonst gibt es keine Farbe. Pro Ansicht zählt eine grosse Zeile. */
 @font-face{font-family:"Satz Sans";src:url("schrift.woff2") format("woff2");font-weight:300 700;font-stretch:100% 125%;font-display:block}
 :root{
   color-scheme:dark;
@@ -26,21 +26,19 @@ body{background:var(--bg);color:var(--ink);font:400 16px/1.4 "Satz Sans",system-
 .top{position:relative;z-index:1;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
 .top.drei{display:grid;grid-template-columns:1fr auto 1fr}
 .top.drei>:last-child{justify-self:end}
-.top::after{content:"";position:absolute;inset:100% 0 auto 0;height:14px;background:linear-gradient(#000,rgba(0,0,0,0));pointer-events:none}
+.top:not(.drei)::after,.leiste::after{content:"";position:absolute;inset:100% 0 auto 0;height:14px;background:linear-gradient(#000,rgba(0,0,0,0));pointer-events:none}
 .zurueck{display:grid;place-items:center start;width:56px;height:48px;margin-left:-7px}
-.top h1 span{font-weight:400;color:var(--ink-2)}
-.top h1 button{display:flex;align-items:center;gap:7px;min-height:48px}
-.top h1 svg{width:18px;height:18px;margin-left:-2px;color:var(--ink-3)}
 .top h1{margin:0;font-size:17px;font-weight:600;font-stretch:112%;line-height:1.2;white-space:nowrap}
 main{flex:1;min-height:0;overflow:hidden auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:16px;padding-block:14px 32px;scrollbar-width:none}
 main::-webkit-scrollbar{display:none}
 main>*{flex:none}
 .dock{position:relative;flex:none;display:flex;flex-direction:column;padding-block:4px 6px}
-.dock::before,main+nav.tabs::before{content:"";position:absolute;inset:auto 0 100% 0;height:32px;background:linear-gradient(rgba(0,0,0,0),#000);pointer-events:none}
+.dock::before,main+nav.tabs::before{content:"";position:absolute;inset:auto 0 100% 0;height:var(--blende,32px);background:linear-gradient(rgba(0,0,0,0),#000);pointer-events:none}
 
 button{font:inherit;font-stretch:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--licht);outline-offset:3px}
 button:disabled{opacity:.4;cursor:default}
+svg.punkte{fill:currentColor!important;stroke:none!important}
 svg.zeichen{width:24px;height:24px;display:block;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 
 /* Der Hauptknopf ist die grösste Röhre. In der Pause lädt sie sich wieder auf. */
@@ -55,12 +53,15 @@ svg.zeichen{width:24px;height:24px;display:block;fill:none;stroke:currentColor;s
 .ghost{min-height:48px;color:var(--ink-2);font-size:15px;font-weight:500}
 .ghost:active,.secondary:active{color:var(--ink)}
 .zeile{display:flex;justify-content:space-between;gap:20px}
+/* Auch leer gleich hoch, damit der Hauptknopf nie wandert. */
+.dock .zeile{min-height:48px}
 .row{display:flex;gap:10px}
 .row>*{flex:1;min-width:0}
 .muted{color:var(--ink-2);margin:0;text-wrap:pretty}
 .small{font-size:14px;color:var(--ink-2);margin:0;text-wrap:pretty}
 h2{font-size:24px;font-weight:500;font-stretch:114%;line-height:1.12;letter-spacing:-.01em;margin:0;text-wrap:balance}
-h3{font-size:17px;font-weight:600;font-stretch:108%;line-height:1.2;margin:18px 0 -4px}
+h3{font-size:21px;font-weight:500;font-stretch:112%;line-height:1.2;letter-spacing:-.005em;margin:14px 0 0}
+h3+.small{margin-top:4px}
 .sync{min-width:0;font-size:13px;line-height:1.25;color:var(--ink-3);text-align:right}
 .sync.warn{color:var(--bad)}
 nav.tabs{position:relative;flex:none;display:grid;grid-template-columns:repeat(3,1fr);padding-inline:var(--rand)}
@@ -68,66 +69,63 @@ nav.tabs button{position:relative;min-height:56px;font-size:15px;font-weight:500
 nav.tabs button[aria-current="page"]{color:var(--ink)}
 nav.tabs button[aria-current="page"]::after{content:"";position:absolute;left:50%;bottom:9px;width:18px;height:2.5px;margin-left:-9px;border-radius:9px;background:var(--kern);box-shadow:0 0 10px 1px var(--hof)}
 
-/* Listen */
+/* Listen. Eine Tafel hat drei Spalten: Name, Sätze mal Wiederholungen, Gewicht. */
 ul.list{list-style:none;margin:0;padding:0}
-ul.list li{display:flex;gap:16px;align-items:center;justify-content:space-between;min-height:62px;padding:10px 0;border-bottom:1px solid var(--linie)}
+ul.list li,.fest{display:flex;gap:14px;align-items:center;justify-content:space-between;min-height:54px;padding:8px 0;border-bottom:1px solid var(--linie)}
 ul.list li:last-child{border-bottom:0}
-ul.list li>div{min-width:0}
+ul.list li>div{flex:1;min-width:0}
 .num{font-weight:500;white-space:nowrap;text-align:right}
+.tafel .num{min-width:4.1em}
+.tafel .mal{color:var(--ink-2);white-space:nowrap;text-align:right}
 .tag{display:block;font-size:14px;font-weight:400;color:var(--ink-2)}
-.gruppe:first-child h3{margin-top:4px}
+.tag .lampen{display:inline-flex;vertical-align:.18em;margin-right:9px}
 .tag.warn{color:var(--bad)}
 .tag.up{color:var(--licht)}
 .mini{min-height:48px;margin-bottom:8px;font-size:15px;font-weight:500;color:var(--ink)}
 details .num{margin-left:auto}
 
+/* Lichter: gross als Felder, klein als Lämpchen */
+/* Der Schein liegt unter allen Feldern, sonst färbt er das Nachbarfeld ein. */
+.felder{display:flex;gap:8px;isolation:isolate}
+.feld{position:relative;flex:1;min-width:0;display:grid;place-items:center;border-radius:18px;background:var(--aus);color:var(--ink-3)}
+.feld b{position:relative;font-weight:inherit}
+.feld.next,.feld.now{color:var(--ink);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--licht) 80%,transparent)}
+.feld.done,.feld.ok,.feld.no{color:#000;background:var(--an)}
+.feld.done::before,.feld.ok::before,.feld.no::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;box-shadow:0 0 34px color-mix(in srgb,var(--hof) 72%,transparent)}
+.lampen{display:flex;gap:4px}
+.lampen i{width:13px;height:5px;border-radius:9px;background:#2b2f37}
+.lampen .an{background:var(--kern);box-shadow:0 0 9px color-mix(in srgb,var(--hof) 85%,transparent)}
+.neu{animation:zuenden .55s linear}
+
 /* Start */
-.erste{min-height:calc(100% - 36px);display:flex;flex-direction:column;gap:6px}
-.wahl{display:flex;gap:.36em;font-size:clamp(40px,13.5vw,58px);font-weight:300;font-stretch:125%;letter-spacing:-.045em;line-height:1;margin-left:-.05em}
-.wahl.lauf{font-size:clamp(34px,11.6vw,52px);font-kerning:none;letter-spacing:-.035em}
-.wahl+.muted{margin-top:4px}
-.wahl button,.wahl span{min-height:60px;color:#5f6570;font-weight:300}
+.woche{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
+.woche .felder{height:clamp(64px,11vh,92px)}
+.plate{font-size:15px;font-weight:500;font-stretch:108%}
+.wahl{display:flex;gap:.42em;font-size:clamp(32px,9.8vw,40px);font-weight:300;font-stretch:125%;letter-spacing:-.04em;line-height:1;margin-left:-.05em}
+.wahl button,.wahl span{min-height:56px;color:#5f6570;font-weight:300}
 .wahl [aria-pressed="true"],.wahl span{color:var(--ink)}
-.wahl.lauf span{min-height:1.16em}
-.wand{position:relative;flex:1;min-height:150px;margin-top:16px}
-.wand svg{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:visible}
-.wand.klein{flex:none;height:150px;min-height:0;margin-block:4px 0}
-.wand .aus{fill:var(--aus)}
-.wand .dran{fill:color-mix(in srgb,var(--licht) 26%,var(--aus))}
-.wand.zuendet .leucht{animation:aufleuchten 1.1s var(--weich) both}
-.namen{position:relative;height:22px;font-size:14px;color:var(--ink-3)}
-.namen span{position:absolute;top:0;white-space:nowrap}
-.namen .done{color:var(--ink-2)}
-.namen .next{color:var(--ink);font-weight:600}
-.stats{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;padding-block:14px 6px}
-.stat{min-width:0}
-.stat b{display:block;font-size:36px;font-weight:300;font-stretch:125%;letter-spacing:-.04em;line-height:1.05}
-.stat span{font-size:14px;color:var(--ink-2)}
+.wahl span{display:flex;align-items:center}
+.taten{display:flex;gap:26px}
+.taten button{min-height:46px;font-size:15px;font-weight:500}
 #restHome{margin:0 0 10px;text-align:center;font-size:17px;font-weight:500}
 
-/* Training: alle Sätze als Röhren, die der aktuellen Übung gross. Antippen wechselt die Übung. */
-.reihe{--feld:clamp(34px,10.6vw,44px);display:flex;gap:9px;height:92px}
-.grp{display:flex;gap:4px;flex:var(--n) 1 0px;min-width:0;height:100%;transition:flex .42s var(--weich)}
-.grp.cur{flex:0 0 calc(var(--n)*var(--feld) + (var(--n) - 1)*4px)}
-.grp i,.set{position:relative;flex:1;min-width:0;border-radius:99px;background:var(--aus)}
-.grp i::before,.set::before{content:"";position:absolute;inset:auto 0 0 0;height:var(--h,0%);border-radius:inherit;background:var(--an);box-shadow:0 0 14px -1px color-mix(in srgb,var(--hof) 85%,transparent)}
-.grp i:not(.an)::before,.set:not(.ok):not(.no)::before{display:none}
-.grp.cur i,.set{border-radius:13px}
-.set{display:flex;align-items:flex-end;justify-content:center;padding-bottom:9px;font-size:21px;font-weight:500;font-stretch:112%;line-height:1;color:var(--ink-3)}
-.set b{position:relative;font-weight:inherit;animation:erscheinen .3s .16s both}
-.set.ok b{color:#000}
-.set.no b{color:var(--bad)}
-.set.no.hell b{color:#000}
-.set.now{color:var(--ink);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--licht) 75%,transparent)}
-.neu::before{animation:zuenden .55s linear both}
-.exname{font-size:clamp(25px,7.6vw,31px);font-weight:500;font-stretch:118%;letter-spacing:-.02em;line-height:1.08}
-.titel{display:flex;flex-direction:column;gap:4px;margin-top:8px}
-.memo{text-align:left;color:var(--ink);line-height:1.35;padding-block:6px;overflow-wrap:anywhere}
+/* Training. Die Leiste mit den Übungen scrollt nicht mit, sie bleibt immer oben stehen. */
+.leiste{position:relative;z-index:1;flex:none;display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:2px 8px;padding:8px var(--rand) 0}
+.chip{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:center;gap:7px;min-height:46px;text-align:left;font-size:clamp(12px,3.6vw,14px);font-weight:500;line-height:1.1;white-space:nowrap;color:var(--ink-2)}
+.chip.fertig{color:var(--ink-3)}
+.chip[aria-current]{color:var(--ink)}
+.chip[aria-current]::before{content:"";position:absolute;inset:1px calc(-1*clamp(4px,5vw - 10.5px,9px));z-index:-1;border-radius:14px;background:var(--glas-2)}
+.chip[aria-current] i:not(.an){background:color-mix(in srgb,var(--licht) 42%,var(--aus))}
+/* So gross, dass auch der längste Name (rund 12,9 em) in eine Zeile passt. Titel und Felder stehen damit bei jeder Übung gleich. */
+.exname{margin-top:10px;font-size:min(30px,calc((100vw - 2*var(--rand))/12.95));font-stretch:118%;letter-spacing:-.02em}
+.dazu{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;margin-top:-10px}
+.dazu>div{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding-top:14px}
+.mehr{display:grid;place-items:center end;width:52px;height:48px;color:var(--ink-2)}
+.memo{margin-top:-14px;padding-block:14px 3px;text-align:left;color:var(--ink);line-height:1.3;overflow-wrap:anywhere}
 .memo span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
-.taten{display:flex;flex-wrap:wrap;gap:0 clamp(10px,10vw - 21px,22px)}
 .nb{white-space:nowrap}
-.taten button,.taten a{display:flex;align-items:center;gap:7px;min-height:44px;padding:0;line-height:1.2;font-size:15px;font-weight:500;color:var(--ink-2);text-decoration:none}
-.taten svg{flex:none;width:19px;height:19px;margin-left:-4px;color:var(--ink-3)}
+main>.saetze{height:clamp(58px,10.6vh,96px)}
+.set{font-size:26px;font-weight:500;font-stretch:112%}
 .card.alert{display:flex;align-items:center;gap:8px;margin:0 -4px 8px;padding:7px 7px 7px 18px;border-radius:30px;background:var(--glas)}
 .card.alert p{flex:1;margin:0;font-size:15px;line-height:1.3;text-wrap:pretty}
 .card.alert p b{display:block;font-weight:500}
@@ -135,38 +133,44 @@ details .num{margin-left:auto}
 .frage{margin:0 0 4px;font-size:22px;font-weight:500;font-stretch:112%;line-height:1.2;letter-spacing:-.01em;text-wrap:balance}
 .frage+.small{margin-bottom:10px}
 
-.gross{position:relative;display:flex;align-items:flex-end;min-height:clamp(84px,28vw,116px)}
-.gross button,.gross .zeit{display:flex;align-items:baseline;gap:.09em;margin-left:-.035em;font-size:clamp(72px,27.5vw,116px);font-weight:300;font-stretch:125%;font-kerning:none;letter-spacing:-.045em;line-height:.94;white-space:nowrap}
-.gross button[data-lang]{font-size:clamp(60px,22.5vw,96px)}
-.gross .einheit{font-size:27px;font-weight:400;font-stretch:110%;letter-spacing:0;color:var(--ink-2)}
-.gross .fertig{color:var(--ink-3)}
-.gross .fertig .einheit{color:inherit}
-.info{display:flex;align-items:center;min-height:44px;color:var(--ink-2);font-size:15px}
-.info .zeile{flex:1;justify-content:flex-start;gap:26px}
-.info button{min-height:44px;font-weight:500;color:var(--ink)}
+/* Der untere Teil bleibt immer gleich gebaut: grosse Zeile, Text mit Regler, Hauptknopf, zwei Textknöpfe. */
+.zahl:not(.pause) .p,.pause .o,.zahl:not(.los) .l,.los .n{display:none!important}
+.gross{display:flex;align-items:flex-end;height:clamp(78px,25vw,104px)}
+.gross>*{animation:erscheinen .35s both}
+.wert,.zeit{font-weight:300;font-stretch:125%;font-kerning:none;letter-spacing:-.045em;line-height:.98;white-space:nowrap;margin-left:-.035em}
+/* Die Zeile füllt die Breite, soweit sie darf: --z zählt ihre Ziffern. */
+.wert{display:flex;align-items:baseline;font-size:min(80px,calc((100vw - 2*var(--rand) - 74px)/(var(--z)*.655)))}
+.wert small{font-size:22px;font-weight:400;font-stretch:108%;letter-spacing:0;color:var(--ink-2);margin-left:5px}
+.wert .mal{align-self:center;font-size:32px;letter-spacing:0;color:var(--ink-3);margin-inline:9px}
+.wert.fertig{color:var(--ink-3)}
+.zeit{font-size:clamp(76px,25.5vw,104px)}
+/* Nur die Zehner brauchen eine feste Breite, sonst springt die letzte Ziffer. */
+.zeit i{display:inline-block;width:.64em;text-align:center}
+.zeit .dp{position:relative;top:-.06em}
+.info{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:54px;margin-block:8px 14px}
+.info p{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:0 18px;margin:0;font-size:15px;line-height:1.3;color:var(--ink-2)}
+.info p button{min-height:44px;font-weight:500;color:var(--ink);text-align:left}
+#restTime i{font-style:normal}
+.info .vorbei{align-self:center;color:var(--licht);font-weight:600}
+.regler{flex:none;display:flex;align-items:center;border-radius:99px;background:var(--glas-2)}
+.regler button{display:grid;place-items:center;width:54px;height:54px;border-radius:50%}
+.regler button:active{background:#343841}
+.regler span{min-width:36px;text-align:center;font-size:15px;color:var(--ink-2)}
+.los .primary{animation:zuenden .6s linear both}
 .stepper{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px;gap:10px;align-items:center}
 .stepper>button{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--glas-2)}
 .stepper>button:active{background:#343841}
-.stepper .val{display:flex;align-items:baseline;gap:.2em;min-width:0;font-size:46px;font-weight:300;font-stretch:125%;font-kerning:none;letter-spacing:-.035em;line-height:1;white-space:nowrap}
-.stepper .val small{font-size:16px;font-weight:400;font-stretch:106%;letter-spacing:0;color:var(--ink-2);margin-left:4px}
-.stepper .val .mal{font-size:.62em;color:var(--ink-3);align-self:center}
 .stepper input{width:100%;min-width:0;height:72px;padding:0;border:0;border-radius:0;background:none;color:var(--ink);font:inherit;font-size:60px;font-weight:300;font-stretch:125%;font-kerning:none;letter-spacing:-.04em;caret-color:var(--licht)}
 .stepper input:focus-visible{outline:0}
 .stepper input::placeholder{color:#4a4f59}
-.vorsatz{display:none;font-size:.72em;letter-spacing:-.02em;min-height:44px}
-/* Pause: Die Zeit übernimmt die grosse Zahl, das Gewicht rückt in die Zeile darunter. */
-.pause .gross button,.zahl:not(.pause) .zeit,.zahl:not(.pause):not(.los) .regler,.pause .letzte,.zahl:not(.los) .vorbei,.los .letzte{display:none}
-/* Nach der Pause bleibt nur +15 s, falls es noch etwas mehr sein soll. */
-.los .regler :not([data-v="15"]){display:none}
-.pause .vorsatz{display:inline}
-.pause .stepper .val{font-size:40px}
-.pause .stepper .val small{display:none}
-.gross>*{animation:erscheinen .35s both}
-.los .vorbei{order:-1;margin-right:26px;color:var(--licht);font-weight:600}
-.los .primary{animation:zuenden .6s linear both}
 .dock .stepper{margin-bottom:14px}
 
 /* Übersicht und Plan */
+.satzzahl{margin:0;font-size:clamp(40px,12vw,48px);font-weight:300;font-stretch:125%;font-kerning:none;letter-spacing:-.035em;line-height:1.16;margin-left:-.03em}
+.stats{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;padding-bottom:6px}
+.stat{min-width:0}
+.stat b{display:block;font-size:36px;font-weight:300;font-stretch:125%;letter-spacing:-.04em;line-height:1.05}
+.stat span{font-size:14px;color:var(--ink-2)}
 .wahlfeld{position:relative;display:flex;align-items:center}
 .wahlfeld svg{position:absolute;right:0;pointer-events:none;color:var(--ink-2)}
 select{width:100%;min-height:52px;padding:0 32px 0 0;border:0;border-radius:0;background:none;color:var(--ink);font:500 21px/1.2 "Satz Sans",system-ui,sans-serif;font-stretch:114%;-webkit-appearance:none;appearance:none;text-overflow:ellipsis}
@@ -181,16 +185,15 @@ details{border-bottom:1px solid var(--linie)}
 summary{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer;list-style:none;padding-block:8px;-webkit-tap-highlight-color:transparent}
 summary::-webkit-details-marker{display:none}
 summary>span{min-width:0;font-weight:500}
+.fest{min-height:64px}
 .weiter summary>span:first-child{font-weight:400}
-ul.list.weiter li{min-height:64px;padding-right:26px;border-bottom:1px solid var(--linie)}
+.weiter summary::after{display:none}
+.art{display:flex;align-items:center;gap:10px}
+.art::before{content:"";width:13px;height:5px;border-radius:9px;background:var(--kern);box-shadow:0 0 9px color-mix(in srgb,var(--hof) 85%,transparent)}
 summary>span .tag{font-weight:400}
 summary em{font-style:normal;color:var(--ink-2);font-size:15px;white-space:nowrap;margin-left:auto}
 summary::after{content:"";flex:none;width:8px;height:8px;margin-inline:2px;border:solid var(--ink-3);border-width:0 1.75px 1.75px 0;transform:translateY(-2px) rotate(45deg);transition:transform .25s}
 details[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
-.strich{flex:none;display:flex;gap:4px;height:22px;margin-left:auto}
-.strich span{display:flex;gap:1.5px}
-.strich i{position:relative;width:2.5px;border-radius:9px;background:#2b2f37}
-.strich i::before{content:"";position:absolute;inset:auto 0 0 0;height:var(--h,0%);border-radius:inherit;background:var(--kern)}
 .past .ghost{color:var(--bad)}
 .rules{margin:0;padding:0 0 18px 18px;font-size:15px;color:var(--ink-2);display:flex;flex-direction:column;gap:8px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:99px;background:var(--glas)}
@@ -210,44 +213,46 @@ textarea{padding:14px;resize:vertical;overflow-wrap:anywhere}
 .sheet .secondary{background:var(--glas-2)}
 .sheet .secondary.bad{background:color-mix(in srgb,var(--bad) 13%,transparent)}
 .sheet .stepper{margin-block:2px 8px}
-.uebungen{list-style:none;margin:0 0 6px;padding:0}
-.uebungen button{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;text-align:left;border-bottom:1px solid #22252b}
-.uebungen li:last-child button{border-bottom:0}
-.uebungen .strich{order:-1;margin:0;width:22px}
-.uebungen .strich i{width:3.5px}
-.uebungen .num{margin-left:auto;color:var(--ink-2);font-weight:400;font-size:15px}
-.uebungen [aria-current] .name{font-weight:600}
-.uebungen .fertig .name{color:var(--ink-3)}
+.punkt{display:flex;align-items:center;min-height:56px;font-size:17px;color:var(--ink);text-decoration:none;text-align:left;border-bottom:1px solid #22252b}
+.sheet h2+.punkt,.punkt+.punkt{margin-top:-12px}
+.punkt:has(+.secondary){border-bottom:0}
 .file{position:relative;cursor:pointer}
 .file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .file:focus-within{outline:2px solid var(--licht);outline-offset:3px}
-.toast{position:fixed;left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 58px);max-width:400px;margin:0 auto;z-index:30;padding:13px 20px;border-radius:24px;background:#f5f6f8;color:#000;text-align:center;font-weight:500;font-size:15px;pointer-events:none;animation:runter .3s var(--weich) both}
+/* Zwei Zeilen decken nur die Kopfzeile zu, die Übungsnamen darunter bleiben lesbar. */
+.toast{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 3px);max-width:420px;margin:0 auto;z-index:30;padding:8px 16px;border-radius:26px;background:#f5f6f8;color:#000;text-align:center;text-wrap:balance;font-weight:500;font-size:14px;line-height:1.3;pointer-events:none;animation:runter .3s var(--weich) both}
 
 @keyframes erscheinen{from{opacity:0}}
 @keyframes hoch{from{transform:translateY(60px);opacity:0}}
 @keyframes runter{from{transform:translateY(-14px);opacity:0}}
-@keyframes aufleuchten{from{clip-path:inset(-150px 100% -150px -150px)}to{clip-path:inset(-150px)}}
 /* Wie eine Leuchtstoffröhre: zweimal zucken, dann an. */
 @keyframes zuenden{0%{opacity:0}8%{opacity:.9}16%{opacity:.1}30%{opacity:.15}38%{opacity:1}48%{opacity:.35}62%,100%{opacity:1}}
 
 @media (max-height:640px){
   .top{min-height:46px}
-  .top::after{height:10px}
-  main{gap:10px;padding-top:10px}
-  .reihe{height:66px}
-  .set{font-size:18px;padding-bottom:7px}
-  .exname{font-size:23px}
-  .titel{margin-top:0;gap:0}
-  .gross{min-height:70px}
-  .gross button,.gross .zeit{font-size:68px}
-  .gross button[data-lang]{font-size:58px}
-  .stepper>button{width:50px;height:50px}
-  .stepper{grid-template-columns:minmax(0,1fr) 50px 50px}
-  .stepper .val{font-size:38px}
+  .top:not(.drei)::after,.leiste::after{height:10px}
+  .leiste{padding-top:4px}
+  :root{--blende:14px}
+  main{gap:10px;padding-block:10px 14px}
+  .woche{gap:8px;margin-bottom:4px}
+  .wahl button,.wahl span{min-height:50px}
+  .chip{min-height:44px;gap:6px}
+  .exname{margin-top:0}
+  .set{font-size:22px}
+  .feld{border-radius:15px}
+  .gross{height:68px}
+  .wert{font-size:min(62px,calc((100vw - 2*var(--rand) - 74px)/(var(--z)*.655)))}
+  .zeit{font-size:68px}
+  .info{margin-block:2px 10px}
   .dock .stepper{margin-bottom:8px}
   .primary{min-height:62px;font-size:19px}
-  .ghost{min-height:44px}
+  .ghost,.dock .zeile{min-height:44px}
   nav.tabs button{min-height:50px}
-  .wand{min-height:120px;margin-top:8px}
+}
+@media (max-width:350px){
+  .chip{font-size:11.5px;letter-spacing:-.01em}
+  .regler button{width:46px}
+  .info{gap:8px}
+  .info p{column-gap:10px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.primary:active:not(:disabled){transform:none}}

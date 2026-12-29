@@ -152,7 +152,8 @@ class Device {
     Object.assign(d, {ctx, cloud, now, errors: []});
     await ctx.route('**/*', r => r.request().url() === ORIGIN
       ? r.fulfill({contentType: 'text/html; charset=utf-8', body: fs.readFileSync(APP, 'utf8')})
-      : deadFonts && r.request().url().includes('fonts.') ? null : r.abort());
+      : !r.request().url().endsWith('/schrift.woff2') ? r.abort()
+      : deadFonts ? null : r.fulfill({contentType: 'font/woff2', body: fs.readFileSync(path.join(path.dirname(APP), 'schrift.woff2'))}));
     await ctx.exposeBinding('__cloud', ({page}, op, id, body) => cloud && cloud.handle(page, op, id, body));
     await ctx.addInitScript(shim, {withCloud: !!cloud, brokenStorage, hot, downloads});
     if (storage) await ctx.addInitScript(([k, v]) => {
@@ -252,4 +253,11 @@ Device.prototype.failAfter = async function (id) {
   if (await row.getAttribute('open') == null) await this.tap(`details[data-ex^="r"][data-ex$="${id}"] summary`);
   await this.act('fail-after', id);
 };
+/* Neues Aussehen: Selten Gebrauchtes liegt hinter „⋯“. */
+Device.prototype.more = async function (label) {
+  await this.act('mehr');
+  await this.tap(`.sheet .punkt:has-text("${label}")`);
+};
+/* Neues Aussehen: In der Pause steht unten nur „Pause beenden“. Wer früher weitermacht, tippt zuerst darauf. */
+Device.prototype.ready = async function () { if (await this.has('[data-a="rest-skip"]')) await this.act('rest-skip'); };
 module.exports = {until, Cloud, Device, shutdown, state, local, session, months, PLAN, MONDAY, KEY};

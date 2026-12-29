@@ -110,7 +110,7 @@ test('die App startet auch, wenn die Update-Funktion der Plattform nie antwortet
 
 test('eine getippte Notiz geht nicht verloren, wenn man neben das Fenster tippt', async () => {
   await open({storage: local(state())});
-  await d.act('start'); await d.act('memo');
+  await d.act('start'); await d.more('Notiz schreiben');
   await d.page.locator('#memo').fill('Sitz 4');
   await d.page.mouse.click(195, 40); await d.wait(700);
   if (await d.page.locator('#layer .sheet').count()) { await d.page.mouse.click(195, 40); await d.wait(700); }
@@ -242,8 +242,40 @@ test('die laufende Pause ist auch auf der Startseite zu sehen', async () => {
 
 test('die Leiste zeigt bei angefangenen Übungen, wie weit man ist', async () => {
   await open({storage: local(state())});
-  await d.act('start'); await d.sets(1); await d.act('later');
+  await d.act('start'); await d.sets(1); await d.more('Später machen');
   assert.match(await d.text('.chip:has-text("Schrägbank")'), /1 von 3/);
+});
+
+test('im Training stehen oben immer alle Übungen mit Namen, auch nach dem Scrollen', async () => {
+  const names = ['Schrägbank', 'Latzug', 'Schulterpresse', 'Seitheben', 'Pec Deck', 'Trizeps', 'Bizeps', 'Reverse'];
+  const seen = () => d.page.evaluate(() => [...document.querySelectorAll('.chip')].filter(el => {
+    const b = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+  }).map(el => el.querySelector('span').innerText));
+  const S = state({memo: {incline: {v: 'Sitz 4\nLehne 30 Grad\nGriff eng', u: 1}}});
+  await open({viewport: {width: 320, height: 568}, storage: local(S)});
+  await d.act('start');
+  assert.deepEqual(await seen(), names);
+  const scroll = () => d.page.evaluate(() => { const m = document.querySelector('#main'); m.scrollTop = 500; return m.scrollTop; });
+  assert.ok(await scroll() > 0, 'hier gibt es etwas zu scrollen');
+  assert.deepEqual(await seen(), names);
+  await d.sets(3);
+  assert.equal(await d.text('.exname'), 'Latzug Obergriff');
+  assert.equal(await d.page.evaluate(() => document.querySelector('#main').scrollTop), 0, 'die nächste Übung beginnt oben');
+});
+
+test('ein Tipp genau am Ende der Pause trifft nicht den Knopf, der dort neu erscheint', async () => {
+  await open({storage: local(state())});
+  await d.act('start'); await d.sets(1);
+  const box = await d.page.locator('[data-a="rest-skip"]').boundingBox();
+  const tap = () => d.page.mouse.click(box.x + 20, box.y + box.height / 2);
+  const count = async () => (await d.store()).S.active.v.data.incline.sets.length;
+  while (await d.has('[data-a="rest-skip"]')) await d.wait(250);
+  await tap();
+  assert.equal(await count(), 1);
+  await d.wait(700);
+  await tap();
+  assert.equal(await count(), 2, 'danach geht der Knopf wieder');
 });
 
 test('ein vergangenes Training zeigt auf Tippen seine Sätze', async () => {
@@ -283,11 +315,11 @@ for (const [width, height] of SIZES) {
     await open({viewport: {width, height}, storage: local(S, months(session(MONDAY - 86400000, 'upper', {incline: [[10, 102.5], [9, 102.5], [8, 102.5]]})))});
     const fits = async where => {
       /* Fenster fahren im neuen Aussehen kurz hoch: erst messen, wenn alles steht. */
-      await d.page.evaluate(() => document.getAnimations().forEach(x => x.finish()));
+      await d.page.evaluate(async () => { await document.fonts.ready; document.getAnimations().forEach(x => x.finish()); });
       const r = await d.page.evaluate(() => {
         const vw = document.documentElement.clientWidth, vh = window.innerHeight, bad = [];
         for (const el of document.querySelectorAll('#app *, #layer *')) {
-          if (el.closest('.chips, .wand svg') || !el.getClientRects().length) continue;   // der Lichtschein darf über den Rand strahlen
+          if (!el.getClientRects().length) continue;
           const b = el.getBoundingClientRect();
           if (b.right > vw + 0.5 || b.left < -0.5) bad.push(el.tagName + '.' + el.className + ' ' + Math.round(b.left) + '–' + Math.round(b.right));
         }
@@ -296,7 +328,7 @@ for (const [width, height] of SIZES) {
           if (b.bottom > vh + 0.5 || b.top < 0) bad.push('nicht sichtbar: ' + el.innerText);
           if (el.scrollWidth > el.clientWidth + 1) bad.push('Text zu breit: ' + el.innerText);
         }
-        for (const el of document.querySelectorAll('h1, .alert button')) {
+        for (const el of document.querySelectorAll('h1, .exname, .chip span, .plate, .alert button')) {
           const tops = new Set(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
           for (let n; (n = walk.nextNode());) { const r = document.createRange(); r.selectNodeContents(n); for (const b of r.getClientRects()) if (b.width) tops.add(Math.round(b.top)); }
           if (tops.size > 1) bad.push('bricht um: ' + el.innerText);
@@ -308,6 +340,7 @@ for (const [width, height] of SIZES) {
     };
     await fits('Start');
     await d.act('start'); await fits('Training mit Vorschlag');
+    await d.act('mehr'); await fits('Fenster Mehr'); await d.cancel();
     await d.act('weight'); await fits('Fenster Gewicht'); await d.cancel();
     await d.act('memo'); await fits('Fenster Notiz'); await d.cancel();
     await d.sets(1); await fits('Training mit Pause');
@@ -315,6 +348,11 @@ for (const [width, height] of SIZES) {
     await d.act('end'); await fits('Fenster Beenden');
     await d.tap('#layer .primary'); await fits('Zusammenfassung');
     await d.act('summary-ok');
+    for (const type of ['upper', 'lower']) {
+      await d.act('pick', type); await fits('Start ' + type); await d.act('start');
+      for (const name of await d.page.locator('.chip > span:first-child').allInnerTexts()) { await d.jump(name); await fits(name); }
+      await d.discard();
+    }
     for (const v of ['stats', 'plan']) { await d.act('tab', v); await fits(v); }
   });
 }
