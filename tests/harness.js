@@ -57,7 +57,7 @@ class Cloud {
 }
 
 /* Läuft im Browser vor der App. */
-function shim({withCloud, brokenStorage, hot, downloads}) {
+function shim({withCloud, brokenStorage, hot, downloads, noWake}) {
   const subs = new Set();
   let known = null;
   const snapshot = (docs, meta) => ({
@@ -120,6 +120,7 @@ function shim({withCloud, brokenStorage, hot, downloads}) {
   const locks = new Set();
   Object.defineProperty(window, '__locks', {get: () => locks.size});
   Object.defineProperty(navigator, 'wakeLock', {configurable: true, value: {request: async () => {
+    if (noWake) throw new DOMException('not allowed in this document', 'NotAllowedError');   // so antwortet die Ansicht von Claude
     await new Promise(r => setTimeout(r, 200));
     const lock = {released: false, addEventListener() {}, release() { this.released = true; locks.delete(this); return Promise.resolve(); }};
     locks.add(lock);
@@ -146,15 +147,16 @@ function shim({withCloud, brokenStorage, hot, downloads}) {
 
 /* ---------- Gerät ---------- */
 class Device {
-  static async create({cloud = null, storage = null, now = MONDAY, viewport = {width: 390, height: 760}, brokenStorage = false, hot = null, downloads = false, deadFonts = false, deviceScaleFactor = 1} = {}) {
+  static async create({cloud = null, storage = null, now = MONDAY, viewport = {width: 390, height: 760}, brokenStorage = false, hot = null, downloads = false, deadFonts = false, noWake = false, deviceScaleFactor = 1} = {}) {
     const ctx = await (await launch()).newContext({viewport, deviceScaleFactor, hasTouch: true, isMobile: true, locale: 'de-CH', timezoneId: 'Europe/Zurich'});
     const d = new Device();
     Object.assign(d, {ctx, cloud, now, errors: []});
     await ctx.route('**/*', r => r.request().url() === ORIGIN
       ? r.fulfill({contentType: 'text/html; charset=utf-8', body: fs.readFileSync(APP, 'utf8')})
-      : deadFonts && r.request().url().includes('fonts.') ? null : r.abort());
+      : !r.request().url().endsWith('/schrift.woff2') ? r.abort()
+      : deadFonts ? null : r.fulfill({contentType: 'font/woff2', body: fs.readFileSync(path.join(path.dirname(APP), 'schrift.woff2'))}));
     await ctx.exposeBinding('__cloud', ({page}, op, id, body) => cloud && cloud.handle(page, op, id, body));
-    await ctx.addInitScript(shim, {withCloud: !!cloud, brokenStorage, hot, downloads});
+    await ctx.addInitScript(shim, {withCloud: !!cloud, brokenStorage, hot, downloads, noWake});
     if (storage) await ctx.addInitScript(([k, v]) => {
       if (!sessionStorage.getItem('__seeded')) { localStorage.setItem(k, v); sessionStorage.setItem('__seeded', '1'); }
     }, [KEY, JSON.stringify(storage)]);
@@ -187,7 +189,7 @@ class Device {
   async sets(n) { for (let i = 0; i < n; i++) await this.act('done'); }
   /* Gewicht im Training über das Fenster ändern. */
   async weight(kg) {
-    await this.act('weight');
+    await this.tap('[data-a="weight"]:visible');
     await this.page.locator('#newW').fill(String(kg).replace('.', ','));
     await this.tap('#layer .primary');
   }
@@ -198,6 +200,26 @@ class Device {
   }
   cancel() { return this.tap('.sheet > button:last-of-type'); }
   async jump(name) { await this.tap(`.chip:has-text("${name}")`); }
+  /* Selten Gebrauchtes liegt hinter „⋯“. */
+  async more(label) { await this.act('mehr'); await this.tap(`.sheet .punkt:has-text("${label}")`); }
+  /* In der Pause steht unten nur „Pause beenden“. Wer früher weitermacht, tippt zuerst darauf. */
+  async ready() { if (await this.has('[data-a="rest-skip"]')) await this.act('rest-skip'); }
+  /* Die Wertung nach dem Training liegt hinter einem Tipp auf die Zeile. */
+  async failAfter(id) {
+    const row = `details[data-ex^="r"][data-ex$="${id}"]`;
+    if (await this.page.locator(row).getAttribute('open') == null) await this.tap(row + ' summary');
+    await this.act('fail-after', id);
+  }
+  /* Zählt die hellen Bildpunkte eines Elements, so wie es gerade wirklich auf dem Bildschirm steht. */
+  async light(sel) {
+    const {x, y, width, height} = await this.page.locator(sel).first().boundingBox(), cdp = await this.ctx.newCDPSession(this.page);
+    const {data} = await cdp.send('Page.captureScreenshot', {format: 'png', clip: {x, y, width, height, scale: 1}});
+    return this.page.evaluate(async png => {
+      const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob()), pen = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      pen.drawImage(image, 0, 0);
+      return pen.getImageData(0, 0, image.width, image.height).data.filter((v, i) => i % 4 === 0 && v > 160).length;
+    }, data);
+  }
   async background() { await this.page.evaluate(() => window.__visible(false)); }
   async foreground() { await this.page.evaluate(() => window.__visible(true)); await this.wait(50); }
   /* Eine neue Version erscheint, während die Seite offen ist. Die Uhr bleibt dabei stehen. */
@@ -245,5 +267,4 @@ async function until(fn, ms = 2000) {
   while (Date.now() < end) { if (await fn()) return true; await new Promise(r => setTimeout(r, 25)); }
   return false;
 }
-
 module.exports = {until, Cloud, Device, shutdown, state, local, session, months, PLAN, MONDAY, KEY};

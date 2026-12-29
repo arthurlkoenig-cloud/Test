@@ -47,7 +47,7 @@ test('ein Doppeltipp zählt nur einen Satz', async () => {
 test('eine besetzte Übung lässt sich nach hinten schieben und kommt am Ende wieder dran', async () => {
   await open({storage: local(state())});
   await d.act('start');
-  await d.act('later');
+  await d.more('Später machen');
   assert.equal(await d.text('.exname'), 'Latzug Obergriff');
   await d.sets(3 + 2 + 3 + 2 + 2 + 2 + 2);
   assert.equal(await d.text('.exname'), 'Schrägbrustpresse');
@@ -79,7 +79,7 @@ test('obere Zahl erreicht: Gewicht hoch, Wiederholungen zurück auf Start', asyn
 
 test('mehr Wiederholungen als verlangt zählen, massgebend ist der schwächste Satz', async () => {
   await lat({w: 50, reps: 8});
-  for (const plus of [3, 2, 2]) { for (let i = 0; i < plus; i++) await d.act('reps', 1); await d.act('done'); }
+  for (const plus of [3, 2, 2]) { await d.ready(); for (let i = 0; i < plus; i++) await d.act('reps', 1); await d.act('done'); }
   await finish();
   const c = await d.ex('lat');
   assert.deepEqual([c.w, c.reps], [50, 11]);
@@ -87,7 +87,7 @@ test('mehr Wiederholungen als verlangt zählen, massgebend ist der schwächste S
 
 test('nicht geschafft: Gewicht und Wiederholungen bleiben, nach dem dritten Mal kommt ein leichterer Vorschlag', async () => {
   await lat({w: 50, reps: 10, fails: 2});
-  await d.sets(2); await d.act('fail'); await finish();
+  await d.sets(2); await d.ready(); await d.act('fail'); await finish();
   const c = await d.ex('lat');
   assert.deepEqual([c.w, c.reps, c.fails, c.deload], [50, 10, 3, 45]);
 });
@@ -178,7 +178,7 @@ test('wird ein Satz nach unten korrigiert, zählt die Übung als nicht geschafft
   await d.sets(3);
   await d.jump('Latzug');
   await d.act('fix', 2);
-  await d.tap('.sheet .stepper button:first-child');
+  await d.tap('.sheet .stepper button[data-d^="-"]');
   await d.tap('#layer .primary');
   await finish();
   const [s] = await d.sessions(), e = s.ex.find(x => x.id === 'lat');
@@ -199,7 +199,7 @@ test('nach einer Korrektur zählt beim Zurücknehmen nur noch, was wirklich dast
 
 test('"Doch nicht geschafft" lässt sich im Training zurücknehmen', async () => {
   await lat({w: 50, reps: 10});
-  await d.sets(3); await d.jump('Latzug');
+  await d.sets(3); await d.jump('Latzug'); await d.ready();
   await d.act('mark-fail');
   assert.equal((await d.store()).S.active.v.data.lat.failed, true);
   await d.act('mark-fail');
@@ -237,7 +237,7 @@ test('"Alle Sätze geschafft" zählt beim Beenden auch die offenen Sätze und st
   assert.deepEqual([incline.w, incline.reps, c.w, c.reps], [50, 7, 52.5, 8]);
   assert.equal((await d.store()).S.active.v, null);
   await d.act('summary-ok');
-  assert.equal(await d.text('.stat b'), '1/5');
+  assert.match(await d.text('.woche'), /1 von 5 diese Woche/);
 });
 
 test('"Alle Sätze geschafft" geht auch ohne einen abgehakten Satz und misst die Zeit bis zum Tipp', async () => {
@@ -245,7 +245,7 @@ test('"Alle Sätze geschafft" geht auch ohne einen abgehakten Satz und misst die
   await d.act('start');
   await d.page.clock.fastForward(45 * 60000);
   await countAll();
-  assert.match(await d.text('#main'), /19 Sätze in 45 Minuten/);
+  assert.match(await d.text('#main'), /19 Sätze\s+in 45 Minuten/);
 });
 
 test('am nächsten Tag nachgeholt, dauert das Training nicht die ganze Nacht', async () => {
@@ -253,7 +253,7 @@ test('am nächsten Tag nachgeholt, dauert das Training nicht die ganze Nacht', a
   await d.sets(1);
   await d.page.clock.fastForward(14 * 3600000);
   await countAll();
-  assert.match(await d.text('#main'), /19 Sätze in 1 Minute\./);
+  assert.match(await d.text('#main'), /19 Sätze\s+in 1 Minute\s/);
   assert.equal((await d.sessions())[0].t < MONDAY + 60000, true);
 });
 
@@ -302,14 +302,14 @@ test('aus Versehen alle gezählt: zurück im Training stehen nur die selbst abge
   await lat({w: 50, reps: 12});
   await d.sets(1);
   await countAll();
-  await d.act('fail-after', 'lat');
+  await d.failAfter('lat');
   await d.act('reopen');
   assert.equal((await d.sessions()).length, 0);
   const {S} = await d.store();
   assert.deepEqual(Object.keys(S.active.v.data), ['lat']);
   assert.deepEqual([S.active.v.data.lat.sets.length, S.active.v.data.lat.failed], [1, false]);
   assert.deepEqual([S.ex.lat.w, S.ex.lat.reps, S.ex.lat.fails, S.ex.incline.reps], [50, 12, 0, 6]);
-  assert.match(await d.text('h1'), /Upper 2\/8/);
+  assert.match(await d.text('.chip[aria-current]'), /^Latzug\s+1 von 3 Sätzen$/);
   await d.act('undo');
   assert.equal((await d.store()).S.active.v.data.lat.sets.length, 0);
 });
@@ -319,6 +319,7 @@ test('ein Doppeltipp auf "Alle Sätze geschafft" stellt in der Zusammenfassung n
   await d.act('start');
   await d.act('end');
   await d.page.locator(ALL).click();
+  await d.page.locator('details.weiter summary').first().click();
   await d.page.locator('.mini').first().click();
   assert.equal((await d.ex('incline')).fails, 0);
   await d.wait(700);
@@ -339,7 +340,7 @@ test('"Speichern" auf der Startseite wirft ein Training ohne abgehakte Sätze ni
 test('jede Woche beginnt mit Upper, auch wenn die letzte Woche unvollständig war', async () => {
   const day = 86400000;
   await open({storage: local(state({ptr: {v: 3, u: MONDAY - 3 * day}}), months(...[7, 6, 5].map((n, i) => session(MONDAY - n * day, i % 2 ? 'lower' : 'upper', {pec: [[12, 50]]}))))});
-  assert.equal((await d.page.locator('.plate').allInnerTexts()).join(''), 'ULULU');
+  assert.equal((await d.page.locator('.plate').allInnerTexts()).join(''), 'UpperLowerUpperLowerUpper');
   assert.match(await d.text('.primary'), /Upper starten/i);
   await d.act('start'); await d.sets(19); await d.act('summary-ok');
   assert.match(await d.text('.primary'), /Lower starten/i);
@@ -348,13 +349,13 @@ test('jede Woche beginnt mit Upper, auch wenn die letzte Woche unvollständig wa
 test('innerhalb der Woche geht es dort weiter, wo man aufgehört hat', async () => {
   const day = 86400000, wednesday = MONDAY + 2 * day;
   await open({now: wednesday, storage: local(state({ptr: {v: 2, u: MONDAY + day}}), months(session(MONDAY, 'upper', {pec: [[12, 50]]}), session(MONDAY + day, 'lower', {abs: [[12, 50]]})))});
-  assert.equal((await d.page.locator('.plate').allInnerTexts()).join(''), 'ULULU');
+  assert.equal((await d.page.locator('.plate').allInnerTexts()).join(''), 'UpperLowerUpperLowerUpper');
   assert.match(await d.text('.primary'), /Upper starten/i);
 });
 
 test('im Modus "Start + 2" steigt das Gewicht nie erst oberhalb der oberen Zahl', async () => {
   await lat({w: 50, reps: 8, min: 8, max: 9}, {mode: {v: 'plus2', u: MONDAY - 1000}});
-  await d.act('reps', 1); await d.act('done'); await d.act('reps', 1); await d.act('done'); await d.act('reps', 1); await d.act('done');
+  for (let i = 0; i < 3; i++) { await d.ready(); await d.act('reps', 1); await d.act('done'); }
   await finish();
   const c = await d.ex('lat');
   assert.deepEqual([c.w, c.reps], [52.5, 8]);
@@ -405,7 +406,8 @@ test('nach der Pause kommt genau ein Ton, auch wenn die App erst danach wieder o
   assert.equal(await d.tones(), 0);
   await d.wait(150000);
   assert.equal(await d.tones(), 1);
-  assert.equal(await d.text('#restTime'), 'Los!');
+  assert.equal(await d.text('.vorbei'), 'Pause vorbei');
+  assert.equal(await d.has('#restTime'), false);
 });
 
 test('der Timer stimmt nach einem App-Wechsel', async () => {
@@ -421,7 +423,7 @@ test('−15 nach dem Pausenende piept nicht noch einmal', async () => {
   await lat();
   await d.sets(1);
   await d.wait(151000);
-  await d.act('rest', -15);
+  assert.equal(await d.has('[data-a="rest"][data-v="-15"]'), false);
   assert.equal(await d.tones(), 1);
 });
 
@@ -460,10 +462,10 @@ test('lädt das Handy die Seite nach dem letzten Satz neu, ist die Zusammenfassu
 test('"Nicht geschafft" in der Zusammenfassung lässt sich zurücknehmen', async () => {
   await lat({w: 50, reps: 10});
   await d.sets(3); await finish();
-  await d.act('fail-after', 'lat');
+  await d.failAfter('lat');
   let c = await d.ex('lat');
   assert.deepEqual([c.w, c.reps, c.fails], [50, 10, 1]);
-  await d.act('fail-after', 'lat');
+  await d.failAfter('lat');
   c = await d.ex('lat');
   assert.deepEqual([c.w, c.reps, c.fails], [50, 11, 0]);
 });
@@ -474,6 +476,8 @@ test('der Wochen-Streak zählt Wochen mit fünf Trainings, die laufende Woche er
   for (const week of [1, 2]) for (let i = 0; i < 5; i++) list.push(session(MONDAY - week * 7 * day + i * day, i % 2 ? 'lower' : 'upper', {lat: [[8, 45]]}));
   list.push(session(MONDAY - 3 * 7 * day, 'upper', {lat: [[8, 45]]}));
   await open({storage: local(state(), months(...list))});
+  assert.match(await d.text('.woche'), /0 von 5 diese Woche\s+Streak: 2 Wochen/);
+  await d.act('tab', 'stats');
   const stats = await d.page.locator('.stat b').allInnerTexts();
   assert.deepEqual(stats, ['0/5', '2', '11']);
 });
@@ -485,5 +489,5 @@ test('ein gelöschtes Training verschwindet aus Zähler und Verlauf', async () =
   await d.act('delete');
   await d.tap('#layer .bad');
   assert.equal((await d.sessions()).length, 0);
-  assert.equal(await d.text('.stat b'), '0');
+  assert.deepEqual(await d.page.locator('.stat b').allInnerTexts(), ['0/5', '0', '0']);
 });

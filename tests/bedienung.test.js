@@ -110,7 +110,7 @@ test('die App startet auch, wenn die Update-Funktion der Plattform nie antwortet
 
 test('eine getippte Notiz geht nicht verloren, wenn man neben das Fenster tippt', async () => {
   await open({storage: local(state())});
-  await d.act('start'); await d.act('memo');
+  await d.act('start'); await d.more('Notiz schreiben');
   await d.page.locator('#memo').fill('Sitz 4');
   await d.page.mouse.click(195, 40); await d.wait(700);
   if (await d.page.locator('#layer .sheet').count()) { await d.page.mouse.click(195, 40); await d.wait(700); }
@@ -144,6 +144,12 @@ test('die App startet auch, wenn die Schriften bei schlechtem Netz nicht laden',
   assert.equal(await d.text('.exname'), 'Schrägbrustpresse');
 });
 
+test('bei schlechtem Netz ist der Text sofort lesbar, auch wenn die Schrift noch lädt', async () => {
+  await open({storage: local(state()), deadFonts: true});
+  await new Promise(r => setTimeout(r, 500));   // echte Zeit, danach richtet sich der Browser bei Schriften
+  assert.ok(await d.light('h1') > 50, 'der Titel ist zu sehen');
+});
+
 /* ---------- Bildschirm ---------- */
 test('der Bildschirm bleibt im Training an und wird nach dem Ende wieder freigegeben', async () => {
   await open({storage: local(state())});
@@ -152,6 +158,21 @@ test('der Bildschirm bleibt im Training an und wird nach dem Ende wieder freigeg
   assert.equal(await d.locks(), 1);
   await d.sets(19);
   assert.equal(await d.locks(), 0);
+});
+
+test('darf der Bildschirm nicht wach bleiben, sagt die App das nur in den ersten Trainings', async () => {
+  await open({storage: local(state()), noWake: true});
+  await d.act('start');
+  assert.match(await d.text('#toast'), /automatische Sperre/);
+  await d.wait(3000);
+  assert.equal(await d.has('#toast'), false);
+  await d.sets(1);
+  assert.equal(await d.has('#toast'), false, 'kein zweites Mal');
+  await d.close();
+  const day = 86400000, list = [1, 2, 3].map(n => session(MONDAY - n * day, 'upper', {lat: [[8, 45]]}));
+  await open({storage: local(state(), months(...list)), noWake: true});
+  await d.act('start');
+  assert.equal(await d.has('#toast'), false, 'nach drei Trainings ist es bekannt');
 });
 
 test('auch nach einem schnellen Tipp beim Zurückkehren bleibt am Ende keine Sperre übrig', async () => {
@@ -242,8 +263,76 @@ test('die laufende Pause ist auch auf der Startseite zu sehen', async () => {
 
 test('die Leiste zeigt bei angefangenen Übungen, wie weit man ist', async () => {
   await open({storage: local(state())});
-  await d.act('start'); await d.sets(1); await d.act('later');
-  assert.match(await d.text('.chip:has-text("Schrägbank")'), /1\/3/);
+  await d.act('start'); await d.sets(1); await d.more('Später machen');
+  assert.match(await d.text('.chip:has-text("Schrägbank")'), /1 von 3/);
+});
+
+test('im Training lässt sich nichts verschieben, solange alles auf den Bildschirm passt', async () => {
+  await open({cloud: new Cloud({state: state()}), viewport: {width: 390, height: 700}});
+  await d.wait(2000); await d.act('start'); await d.jump('Trizeps');
+  assert.equal(await d.page.evaluate(() => { const m = document.querySelector('#main'); return m.scrollHeight - m.clientHeight; }), 0);
+});
+
+test('klemmt das Speichern, steht das im Training oben unter dem Titel und nicht hinter den Knöpfen', async () => {
+  for (const [width, height] of [[390, 700], [320, 568]]) {
+    const cloud = new Cloud({state: state()});
+    await open({cloud, viewport: {width, height}});
+    await d.wait(1000); await d.act('start');
+    cloud.reject = 'quota_exceeded';
+    await d.sets(1); await d.wait(3000);
+    const m = await d.page.evaluate(() => { const box = s => document.querySelector(s).getBoundingClientRect(); return {text: box('#sync'), titel: box('h1'), namen: box('.leiste'), breite: innerWidth}; });
+    assert.ok(m.text.height > 8 && m.text.top >= m.titel.bottom - 2 && m.text.bottom <= m.namen.top + 3, `${width}: Meldung bei ${m.text.top} bis ${m.text.bottom}`);
+    assert.ok(m.text.left >= 0 && m.text.right <= m.breite);
+    await d.close();
+  }
+  d = null;
+});
+
+test('ohne Startgewicht sind auch während der Pause die Sätze ganz zu sehen und die Restzeit steht da', async () => {
+  for (const [width, height] of [[390, 700], [360, 640], [320, 568]]) {
+    await open({storage: local(firstTime()), viewport: {width, height}});
+    await d.act('start'); await d.sets(3);
+    assert.equal(await d.text('.exname'), 'Latzug Obergriff');
+    assert.match(await d.text('#restTime'), /^2:(2\d|30)$/);
+    const free = await d.page.evaluate(() => document.querySelector('.dock').getBoundingClientRect().top - document.querySelector('.saetze').getBoundingClientRect().bottom);
+    assert.ok(free >= 10, `${width} × ${height}: zwischen den Sätzen und dem unteren Teil bleiben ${Math.round(free)} Pixel`);
+    await d.act('rest-skip');
+    assert.equal(await d.has('#restTime'), false);
+    await d.close();
+  }
+  d = null;
+});
+
+test('im Training stehen oben immer alle Übungen mit Namen, auch nach dem Scrollen', async () => {
+  const names = ['Schrägbank', 'Latzug', 'Schulterpresse', 'Seitheben', 'Pec Deck', 'Trizeps', 'Bizeps', 'Reverse'];
+  const seen = () => d.page.evaluate(() => [...document.querySelectorAll('.chip')].filter(el => {
+    const b = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+  }).map(el => el.querySelector('span').innerText));
+  const S = state({memo: {incline: {v: 'Sitz 4\nLehne 30 Grad\nGriff eng', u: 1}}});
+  await open({viewport: {width: 320, height: 568}, storage: local(S)});
+  await d.act('start');
+  assert.deepEqual(await seen(), names);
+  const scroll = () => d.page.evaluate(() => { const m = document.querySelector('#main'); m.scrollTop = 500; return m.scrollTop; });
+  assert.ok(await scroll() > 0, 'hier gibt es etwas zu scrollen');
+  assert.deepEqual(await seen(), names);
+  await d.sets(3);
+  assert.equal(await d.text('.exname'), 'Latzug Obergriff');
+  assert.equal(await d.page.evaluate(() => document.querySelector('#main').scrollTop), 0, 'die nächste Übung beginnt oben');
+});
+
+test('ein Tipp genau am Ende der Pause trifft nicht den Knopf, der dort neu erscheint', async () => {
+  await open({storage: local(state())});
+  await d.act('start'); await d.sets(1);
+  const box = await d.page.locator('[data-a="rest-skip"]').boundingBox();
+  const tap = () => d.page.mouse.click(box.x + 20, box.y + box.height / 2);
+  const count = async () => (await d.store()).S.active.v.data.incline.sets.length;
+  while (await d.has('[data-a="rest-skip"]')) await d.wait(250);
+  await tap();
+  assert.equal(await count(), 1);
+  await d.wait(700);
+  await tap();
+  assert.equal(await count(), 2, 'danach geht der Knopf wieder');
 });
 
 test('ein vergangenes Training zeigt auf Tippen seine Sätze', async () => {
@@ -282,10 +371,12 @@ for (const [width, height] of SIZES) {
     const S = state({ex: {incline: {w: 102.5, reps: 10, fails: 3, deload: 92.5}, lat: {w: null}, legpress: {w: 187.5}}, memo: {incline: {v: 'Sitz 4, Lehne 30 Grad, Griff eng, Füsse hinten abstellen', u: 1}}});
     await open({viewport: {width, height}, storage: local(S, months(session(MONDAY - 86400000, 'upper', {incline: [[10, 102.5], [9, 102.5], [8, 102.5]]})))});
     const fits = async where => {
+      /* Fenster fahren im neuen Aussehen kurz hoch: erst messen, wenn alles steht. */
+      await d.page.evaluate(async () => { await document.fonts.ready; document.getAnimations().forEach(x => x.finish()); });
       const r = await d.page.evaluate(() => {
         const vw = document.documentElement.clientWidth, vh = window.innerHeight, bad = [];
         for (const el of document.querySelectorAll('#app *, #layer *')) {
-          if (el.closest('.chips') || !el.getClientRects().length) continue;
+          if (!el.getClientRects().length) continue;
           const b = el.getBoundingClientRect();
           if (b.right > vw + 0.5 || b.left < -0.5) bad.push(el.tagName + '.' + el.className + ' ' + Math.round(b.left) + '–' + Math.round(b.right));
         }
@@ -294,16 +385,19 @@ for (const [width, height] of SIZES) {
           if (b.bottom > vh + 0.5 || b.top < 0) bad.push('nicht sichtbar: ' + el.innerText);
           if (el.scrollWidth > el.clientWidth + 1) bad.push('Text zu breit: ' + el.innerText);
         }
-        for (const el of document.querySelectorAll('h1, .alert button')) {
-          const text = document.createRange(); text.selectNodeContents(el);
-          if (new Set([...text.getClientRects()].map(b => Math.round(b.top))).size > 1) bad.push('bricht um: ' + el.innerText);
+        for (const el of document.querySelectorAll('h1, .exname, .chip span, .plate, .alert button')) {
+          const tops = new Set(), walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n; (n = walk.nextNode());) { const r = document.createRange(); r.selectNodeContents(n); for (const b of r.getClientRects()) if (b.width) tops.add(Math.round(b.top)); }
+          if (tops.size > 1) bad.push('bricht um: ' + el.innerText);
         }
+        const m = document.querySelector('#main'); if (m && m.scrollWidth > m.clientWidth) bad.push('seitlich schiebbar: ' + m.scrollWidth);
         return bad;
       });
       assert.deepEqual(r, [], where);
     };
     await fits('Start');
     await d.act('start'); await fits('Training mit Vorschlag');
+    await d.act('mehr'); await fits('Fenster Mehr'); await d.cancel();
     await d.act('weight'); await fits('Fenster Gewicht'); await d.cancel();
     await d.act('memo'); await fits('Fenster Notiz'); await d.cancel();
     await d.sets(1); await fits('Training mit Pause');
@@ -311,6 +405,11 @@ for (const [width, height] of SIZES) {
     await d.act('end'); await fits('Fenster Beenden');
     await d.tap('#layer .primary'); await fits('Zusammenfassung');
     await d.act('summary-ok');
+    for (const type of ['upper', 'lower']) {
+      await d.act('pick', type); await fits('Start ' + type); await d.act('start');
+      for (const name of await d.page.locator('.chip > span:first-child').allInnerTexts()) { await d.jump(name); await fits(name); }
+      await d.discard();
+    }
     for (const v of ['stats', 'plan']) { await d.act('tab', v); await fits(v); }
   });
 }
