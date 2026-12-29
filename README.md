@@ -4,6 +4,8 @@ Trainings-App fürs Handy: Upper/Lower-Plan, pro Satz ein Tipp, automatische Ste
 
 Die ganze App steckt in **`satz-fuer-satz.html`**. Zum Ausprobieren die Datei im Browser öffnen: Sie speichert dann nur auf diesem Gerät. Als Claude-Artefakt speichert sie zusätzlich in der Cloud.
 
+Im Ordner `entwurf-licht` liegt ein Entwurf für ein anderes Aussehen. Er ist nicht Teil der App.
+
 ## Tests
 
 `npm test` spielt die Abläufe in einem echten Browser (Chromium) durch, mit gestellter Uhr und nachgebauter Cloud.
