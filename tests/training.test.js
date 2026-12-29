@@ -217,6 +217,124 @@ test('Verwerfen fragt nach, bevor abgehakte Sätze gelöscht werden', async () =
   assert.equal((await d.store()).S.active.v, null);
 });
 
+/* ---------- Alle Sätze auf einmal zählen ---------- */
+const ALL = '#layer button:has-text("Alle Sätze geschafft")';
+async function countAll() {
+  await d.act('end');
+  await d.tap(ALL);
+}
+
+test('"Alle Sätze geschafft" zählt beim Beenden auch die offenen Sätze und steigert wie abgehakt', async () => {
+  await lat({w: 50, reps: 12});
+  await d.sets(1);
+  await countAll();
+  assert.match(await d.text('h1'), /Upper gespeichert/);
+  const [s] = await d.sessions();
+  assert.deepEqual(s.ex.map(e => e.id), PLAN.upper);
+  assert.deepEqual(s.ex.map(e => e.sets.length), [3, 3, 2, 3, 2, 2, 2, 2]);
+  assert.deepEqual(s.ex[0].sets[2], {r: 6, ok: true, w: 50, goal: 6});
+  const [incline, c] = [await d.ex('incline'), await d.ex('lat')];
+  assert.deepEqual([incline.w, incline.reps, c.w, c.reps], [50, 7, 52.5, 8]);
+  assert.equal((await d.store()).S.active.v, null);
+  await d.act('summary-ok');
+  assert.equal(await d.text('.stat b'), '1/5');
+});
+
+test('"Alle Sätze geschafft" geht auch ohne einen abgehakten Satz und misst die Zeit bis zum Tipp', async () => {
+  await open({storage: local(state())});
+  await d.act('start');
+  await d.page.clock.fastForward(45 * 60000);
+  await countAll();
+  assert.match(await d.text('#main'), /19 Sätze in 45 Minuten/);
+});
+
+test('am nächsten Tag nachgeholt, dauert das Training nicht die ganze Nacht', async () => {
+  await lat();
+  await d.sets(1);
+  await d.page.clock.fastForward(14 * 3600000);
+  await countAll();
+  assert.match(await d.text('#main'), /19 Sätze in 1 Minute\./);
+  assert.equal((await d.sessions())[0].t < MONDAY + 60000, true);
+});
+
+test('Übungen ohne Startgewicht zählen nicht mit, und das Fenster sagt es', async () => {
+  await open({storage: local(state({ex: {triceps: {w: null}, reverse: {w: null}}}))});
+  await d.act('start');
+  await d.act('end');
+  assert.match(await d.text('.sheet'), /2 Übungen haben noch kein Startgewicht und zählen nicht mit\./);
+  await d.tap(ALL);
+  const [s] = await d.sessions();
+  assert.deepEqual(s.ex.map(e => e.id), PLAN.upper.filter(id => id !== 'triceps' && id !== 'reverse'));
+  assert.deepEqual([(await d.ex('triceps')).w, (await d.ex('triceps')).reps], [null, 10]);
+});
+
+test('fehlen alle Startgewichte, gibt es den Knopf nicht, und das Fenster sagt warum', async () => {
+  await open({storage: local(state({w: null}))});
+  await d.act('start');
+  await d.act('end');
+  assert.equal(await d.page.locator(ALL).count(), 0);
+  assert.match(await d.text('.sheet'), /8 Übungen haben noch kein Startgewicht\./);
+});
+
+test('ist kein Satz mehr offen, gibt es den Knopf nicht', async () => {
+  await open({storage: local(state())});
+  await d.act('start');
+  await d.sets(18);
+  await d.act('tab', 'home'); await d.act('tab', 'plan');
+  await d.tap('details[data-ex="reverse"] summary');
+  await d.page.locator('#f-reverse-sets').fill('1');
+  await d.act('tab', 'home'); await d.act('resume');
+  await d.act('end');
+  assert.match(await d.text('.sheet'), /18 von 18 Sätzen abgehakt/);
+  assert.equal(await d.page.locator(ALL).count(), 0);
+});
+
+test('ein nicht geschaffter Satz bleibt auch mit "Alle Sätze geschafft" nicht geschafft', async () => {
+  await lat({w: 50, reps: 10});
+  await d.act('fail');
+  await countAll();
+  const c = await d.ex('lat');
+  assert.deepEqual([c.w, c.reps, c.fails], [50, 10, 1]);
+  assert.equal((await d.ex('incline')).reps, 7);
+});
+
+test('aus Versehen alle gezählt: zurück im Training stehen nur die selbst abgehakten Sätze', async () => {
+  await lat({w: 50, reps: 12});
+  await d.sets(1);
+  await countAll();
+  await d.act('fail-after', 'lat');
+  await d.act('reopen');
+  assert.equal((await d.sessions()).length, 0);
+  const {S} = await d.store();
+  assert.deepEqual(Object.keys(S.active.v.data), ['lat']);
+  assert.deepEqual([S.active.v.data.lat.sets.length, S.active.v.data.lat.failed], [1, false]);
+  assert.deepEqual([S.ex.lat.w, S.ex.lat.reps, S.ex.lat.fails, S.ex.incline.reps], [50, 12, 0, 6]);
+  assert.match(await d.text('h1'), /Upper 2\/8/);
+  await d.act('undo');
+  assert.equal((await d.store()).S.active.v.data.lat.sets.length, 0);
+});
+
+test('ein Doppeltipp auf "Alle Sätze geschafft" stellt in der Zusammenfassung nichts um', async () => {
+  await open({storage: local(state())});
+  await d.act('start');
+  await d.act('end');
+  await d.page.locator(ALL).click();
+  await d.page.locator('.mini').first().click();
+  assert.equal((await d.ex('incline')).fails, 0);
+  await d.wait(700);
+  await d.page.locator('.mini').first().click();
+  assert.equal((await d.ex('incline')).fails, 1);
+});
+
+test('"Speichern" auf der Startseite wirft ein Training ohne abgehakte Sätze nicht weg, sondern fragt nach', async () => {
+  await open({storage: local(state())});
+  await d.act('start');
+  await d.act('tab', 'home');
+  await d.act('save-open');
+  await d.tap(ALL);
+  assert.equal((await d.sessions())[0].ex.length, 8);
+});
+
 /* ---------- Reihenfolge der Tage ---------- */
 test('jede Woche beginnt mit Upper, auch wenn die letzte Woche unvollständig war', async () => {
   const day = 86400000;

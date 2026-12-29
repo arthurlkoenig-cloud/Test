@@ -686,6 +686,28 @@ function finishSession(auto) {
   view = 'summary'; summaryId = rec.id; lockTaps();
   putSession(rec); persist(); render();
 }
+/* Alles gemacht, nur nicht abgehakt: Offene Sätze zählen mit dem Gewicht und den Wiederholungen, die die App verlangt hat.
+   "fill" kennzeichnet sie, damit "Zurück ins Training" nur die selbst abgehakten stehen lässt. */
+function finishAll() {
+  const a = S.active.v, now = Date.now();
+  if (!a) return;
+  for (const id of order(a)) {
+    const c = S.ex[id];
+    if (c.w == null || isDone(a, id)) continue;
+    const d = a.data[id] || (a.data[id] = {sets:[], failed:false});
+    while (d.sets.length < c.sets) d.sets.push({r:c.reps, ok:true, w:c.w, goal:c.reps, fill:true});
+  }
+  if (now - a.last < STALE) a.last = now;   // erst am nächsten Tag nachgeholt: nicht die ganze Nacht mitzählen
+  finishSession(false);
+}
+function dropFilled(a) {
+  for (const id in a.data) {
+    const d = a.data[id], own = d.sets.filter(s => !s.fill);
+    if (own.length === d.sets.length) continue;
+    if (own.length) { d.sets = own; d.failed = missed(d); } else delete a.data[id];
+  }
+  return a;
+}
 /* Nach dem Training: eine geschaffte Übung doch als nicht geschafft werten, und wieder zurück. */
 function regrade(id) {
   const u = S.undo.v, rec = u && allSessions().find(s => s.id === u.sid), i = rec ? rec.ex.findIndex(e => e.id === id) : -1;
@@ -701,7 +723,7 @@ function reopenSession() {
   if (!u) return;
   for (const id in u.ex) { S.ex[id] = Object.assign(clone(u.ex[id]), {u:S.ex[id].u}); touchEx(id); }
   S.ptr.v = u.ptr; touch('ptr');
-  S.active.v = clone(u.active);
+  S.active.v = dropFilled(clone(u.active));
   S.undo.v = null; touch('undo');
   const m = monthOf(u.t), old = LOGS[m] && LOGS[m][u.sid];
   putSession({id:u.sid, t:u.t, del:true, u:stamp(old && old.u)});
@@ -1095,7 +1117,11 @@ const ACT = {
   start: b => startSession(b.dataset.v),
   resume: () => { view = 'train'; adj = null; lockTaps(); render(); },
   'fail-after': b => regrade(b.dataset.v),
-  'save-open': () => finishSession(false),
+  /* Noch nichts abgehakt: nachfragen, statt das Training stillschweigend zu verwerfen. */
+  'save-open': () => {
+    if (doneSets(S.active.v)) return finishSession(false);
+    ACT.resume(); ACT.end();
+  },
   discard: () => sheet(`<h2>Training verwerfen?</h2><p class="muted">${doneSets(S.active.v) === 1 ? 'Der abgehakte Satz wird' : 'Die abgehakten Sätze werden'} gelöscht.</p>`,
     [{label:'Verwerfen', cls:'secondary bad', fn:discardSession}, {label:'Abbrechen'}]),
   done: () => logSet(false),
@@ -1127,11 +1153,16 @@ const ACT = {
   },
   finish: () => finishSession(false),
   end: () => {
-    const a = S.active.v, done = doneSets(a);
-    if (!done) return sheet('<h2>Training abbrechen?</h2><p class="muted">Du hast noch keinen Satz abgehakt.</p>',
-      [{label:'Abbrechen und verwerfen', cls:'secondary bad', fn:discardSession}, {label:'Weiter trainieren'}]);
-    sheet(`<h2>Training beenden?</h2><p class="muted">${done} von ${allSets(a)} Sätzen gemacht. Übungen mit fehlenden Sätzen bleiben gleich.</p>`,
-      [{label:'Speichern und beenden', cls:'primary', fn:() => finishSession(false)}, {label:'Verwerfen', cls:'secondary bad', fn:() => ACT.discard()}, {label:'Weiter trainieren'}]);
+    const a = S.active.v, done = doneSets(a), open = order(a).filter(id => !isDone(a, id));
+    const blank = open.filter(id => S.ex[id].w == null).length, fill = open.length > blank;
+    const status = done ? `${done} von ${allSets(a)} Sätzen abgehakt.${open.length ? ' Übungen mit fehlenden Sätzen bleiben gleich.' : ''}` : 'Du hast noch keinen Satz abgehakt.';
+    const hint = (fill ? 'Alles gemacht, nur nicht abgehakt? Dann tippe auf „Alle Sätze geschafft“. ' : '')
+      + (blank ? `${many(blank, 'Übung hat', 'Übungen haben')} noch kein Startgewicht${fill ? ` und ${blank === 1 ? 'zählt' : 'zählen'} nicht mit` : ''}.` : '');
+    sheet(`<h2>Training ${done || fill ? 'beenden' : 'abbrechen'}?</h2><p class="muted">${status}</p>${hint && `<p class="muted">${hint}</p>`}`, [
+      ...(done ? [{label:'Speichern und beenden', cls:'primary', fn:() => finishSession(false)}] : []),
+      ...(fill ? [{label:'Alle Sätze geschafft', fn:finishAll}] : []),
+      done ? {label:'Verwerfen', cls:'secondary bad', fn:() => ACT.discard()} : {label:'Abbrechen und verwerfen', cls:'secondary bad', fn:discardSession},
+      {label:'Weiter trainieren'}]);
   },
   sheet: b => {
     const x = sheetActions[Number(b.dataset.v)], open = $('.sheet');
@@ -1217,7 +1248,7 @@ document.addEventListener('click', e => {
   if (e.target.matches('.overlay') && Date.now() - sheetAt > 400) { if (sheetAway) sheetAway(); closeSheet(); return; }
   const b = e.target.closest('[data-a]');
   if (!b || !ACT[b.dataset.a]) return;
-  if (Date.now() < lockUntil && b.closest('.dock')) return;
+  if (Date.now() < lockUntil && b.closest('.dock, .mini')) return;
   ACT[b.dataset.a](b);
   keepAwake();
 });
