@@ -245,7 +245,7 @@ test('"Alle Sätze geschafft" geht auch ohne einen abgehakten Satz und misst die
   await d.act('start');
   await d.page.clock.fastForward(45 * 60000);
   await countAll();
-  assert.match(await d.text('#main'), /19 Sätze\s+in 45 Minuten/);
+  assert.match(await d.text('#main'), /19\s+Sätze in 45 Minuten/);
 });
 
 test('am nächsten Tag nachgeholt, dauert das Training nicht die ganze Nacht', async () => {
@@ -253,7 +253,7 @@ test('am nächsten Tag nachgeholt, dauert das Training nicht die ganze Nacht', a
   await d.sets(1);
   await d.page.clock.fastForward(14 * 3600000);
   await countAll();
-  assert.match(await d.text('#main'), /19 Sätze\s+in 1 Minute\s/);
+  assert.match(await d.text('#main'), /19\s+Sätze in 1 Minute\s/);
   assert.equal((await d.sessions())[0].t < MONDAY + 60000, true);
 });
 

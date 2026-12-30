@@ -45,7 +45,7 @@ schreib('app.html')
 
 # ---------- Die Vorschau ----------
 tausch('<title>Satz für Satz</title>', '<title>Satz für Satz Vorschau</title>')
-t = re.sub(r'<meta name="claude:search" content="[^"]*">', '<meta name="claude:search" content="Klickbarer Entwurf für ein neues Aussehen einer Trainings-App fürs Handy, mit erfundenen Beispieldaten. Upper und Lower sind zwei grosse Knöpfe, die zusammen einen Körper zeigen. Man hakt Sätze ab, die farbige Fläche unten füllt sich während der Pause wieder. Schwarz mit Blau und Rot. Auch: Gym-Log, Trainingstagebuch, Workout-Tracker, App-Design.">', t, count=1)
+t = re.sub(r'<meta name="claude:search" content="[^"]*">', '<meta name="claude:search" content="Klickbarer Entwurf für ein neues Aussehen einer Trainings-App fürs Handy, mit erfundenen Beispieldaten. Upper und Lower sind zwei grosse Tasten, die zusammen einen Körper zeigen, die gewählte leuchtet blau oder rot. Man hakt Sätze ab, in der Pause steigt eine Leuchtröhre von unten hoch. Schwarz mit farbigem Licht. Auch: Gym-Log, Trainingstagebuch, Workout-Tracker, App-Design.">', t, count=1)
 # Kein Weg zu den echten Daten: eigener Schlüssel, keine Cloud, nichts wird gelesen oder gespeichert
 tausch("const KEY = 'satz-fuer-satz-v1';", "const KEY = 'satz-fuer-satz-vorschau';")
 tausch('\ninitSync();\n', "\nsetSync('local');\n")

@@ -1,4 +1,4 @@
-/* In der Pause zeigt das Pult gross die Restzeit. Die Farbe steigt von unten hoch, je näher das Ende kommt. */
+/* In der Pause zeigt das Pult gross die Restzeit. Die Leuchtröhre steigt von unten hoch, je näher das Ende kommt (--p von 0 bis 1). */
 function paintRest() {
   const a = S.active.v, box = $('#rest'), home = $('#restHome');
   if (!box && !home) return;

@@ -1,4 +1,4 @@
-/* ---------- Striche: jeder ist ein Satz, farbig heisst gemacht ---------- */
+/* ---------- Kleine Röhren: jede ist ein Satz, sie leuchtet, wenn er gemacht ist ---------- */
 const strich = s => `<i${s ? ` class="an${s.ok ? '' : ' nein'}"` : ''}></i>`;
 const striche = (sets, n) => `<span class="striche" aria-hidden="true">${Array.from({length:Math.max(n, sets.length)}, (_, k) => strich(sets[k])).join('')}</span>`;
 
@@ -21,7 +21,7 @@ const setTotal = s => s.ex.reduce((n, e) => n + e.sets.length, 0);
 const minutes = s => Math.max(1, Math.round((s.e - s.t) / 60000) || 1);
 const repsText = sets => sets.map(s => s.r == null ? '✕' : s.r).join(', ');
 const weightText = sets => [...new Set(sets.map(s => s.w))].map(kg).join(' / ') + ' kg';
-const head = (title, cls = '') => `<header class="top${cls}"><h1>${title}</h1>${syncTag(false)}</header>`;
+const head = title => `<header class="top"><h1>${title}</h1>${syncTag(false)}</header>`;
 
 function vHome() {
   const sessions = allSessions(), week = thisWeek(), a = S.active.v, turn = ROT[planPos()], weeks = streak(sessions, Date.now());
@@ -32,7 +32,7 @@ function vHome() {
     const t = s ? s.type : next && a ? a.type : planned;
     days += `<i role="img" class="${t}${s ? ' done' : ''}" aria-label="${DAY[t]} ${s ? 'erledigt' : 'offen'}"></i>`;
   }
-  /* Wechselt die Wahl, läuft die Farbe sichtbar in den neuen Knopf. */
+  /* Wechselt die Wahl, zündet die neue Taste wie eine Leuchtröhre. */
   const before = $('.tag[aria-pressed="true"]'), fresh = before && before.dataset.v !== type;
   const choice = a
     ? `<div class="tage"><button class="tag an ${a.type}" data-a="resume"><b>${DAY[a.type]}</b><span>Läuft seit ${fmtDate(a.start)}<br>${doneSets(a)} von ${allSets(a)} Sätzen</span>${figur(a.type)}</button></div>
@@ -149,8 +149,8 @@ function vSummary() {
   const u = S.undo.v && S.undo.v.sid === rec.id ? S.undo.v : null;
   /* Alle Sätze geschafft: Dann lässt sich die Wertung hier umstellen. */
   const passed = id => { const d = u && u.ex[id] && u.active.data[id]; return !!d && outcome(Object.assign({}, d, {failed:false}), u.ex[id]) === 'success'; };
-  return head(`${DAY[rec.type]} gespeichert`, ' farbig') + `<main id="main" data-view="summary">
-      <div class="band fazit"><p class="satzzahl">${setTotal(rec)} <small>${setTotal(rec) === 1 ? 'Satz' : 'Sätze'}</small></p><p>in ${many(minutes(rec), 'Minute', 'Minuten')}</p>${figur(rec.type)}</div>
+  return head(`${DAY[rec.type]} gespeichert`) + `<main id="main" data-view="summary">
+      <div class="fazit"><p class="satzzahl">${setTotal(rec)}</p><p>${setTotal(rec) === 1 ? 'Satz' : 'Sätze'} in ${many(minutes(rec), 'Minute', 'Minuten')}</p>${figur(rec.type)}</div>
       <div><h3>Beim nächsten Mal</h3>${rec.ex.some(e => passed(e.id)) ? '<p class="small">Falsch gewertet? Tippe auf die Übung.</p>' : ''}</div>
       <div class="stapelliste">${rec.ex.map(e => {
         const [cls, text, next] = resultText(e), key = 'r' + rec.id + e.id;
@@ -179,15 +179,18 @@ function chart(pts) {
   const x = t => t1 === t0 ? (PL + W - PR) / 2 : PL + 6 + (t - t0) / (t1 - t0) * (W - PL - PR - 12);
   const y = w => hi === lo ? (PT + H - PB) / 2 : PT + (hi - w) / (hi - lo) * (H - PT - PB - 14);
   plot = pts.map(p => ({x:x(p.t), y:y(p.w), p}));
-  const guides = [...new Set([hi, lo])].map(v => `<line x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}" stroke="#fff" stroke-opacity=".3" stroke-width="1"/><text x="0" y="${y(v) + 4}">${kg(v)}</text>`).join('');
+  const guides = [...new Set([hi, lo])].map(v => `<line x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linie)" stroke-width="1"/><text x="0" y="${y(v) + 4}">${kg(v)}</text>`).join('');
   const short = t => new Date(t).toLocaleDateString('de-DE', {day:'2-digit', month:'2-digit'});
   const dates = t1 === t0 ? `<text x="${x(t0)}" y="${H - 5}" text-anchor="middle">${short(t0)}</text>`
     : `<text x="${PL}" y="${H - 5}">${short(t0)}</text><text x="${W - PR}" y="${H - 5}" text-anchor="end">${short(t1)}</text>`;
   const last = plot[plot.length - 1], line = plot.map(q => q.x + ',' + q.y).join(' ');
-  return `<svg class="chart" id="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gewichtsverlauf in kg">${guides}${dates}
-    <line id="cross" x1="${last.x}" x2="${last.x}" y1="${PT}" y2="${H - PB}" stroke="#fff" stroke-width="1" visibility="hidden"/>
-    <polyline points="${line}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle id="focus" cx="${last.x}" cy="${last.y}" r="6" fill="#fff" stroke="var(--farbe)" stroke-width="3"/></svg>`;
+  return `<svg class="chart" id="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gewichtsverlauf in kg">
+    <defs><linearGradient id="flaeche" x2="0" y2="1"><stop stop-color="var(--farbe)" stop-opacity=".62"/><stop offset="1" stop-color="var(--farbe)" stop-opacity="0"/></linearGradient></defs>${guides}${dates}
+    ${plot.length > 1 ? `<polygon points="${plot[0].x},${H - PB} ${line} ${last.x},${H - PB}" fill="url(#flaeche)"/>` : ''}
+    <line id="cross" x1="${last.x}" x2="${last.x}" y1="${PT}" y2="${H - PB}" stroke="var(--ink-3)" stroke-width="1" visibility="hidden"/>
+    <polyline points="${line}" fill="none" stroke="rgb(var(--hof))" stroke-opacity=".34" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline points="${line}" fill="none" stroke="var(--hell)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle id="focus" cx="${last.x}" cy="${last.y}" r="6" fill="#fff" stroke="#000" stroke-width="3"/></svg>`;
 }
 function readPoint(e) {
   const svg = $('#chart');
@@ -215,7 +218,7 @@ function vStats() {
   const stat = (n, label) => `<div class="stat"><b>${n}</b><span>${label}</span></div>`;
   return head('Übersicht') + `<main id="main" data-view="stats">
     <div class="stats">${stat(thisWeek().length + '/5', 'diese Woche')}${stat(streak(sessions, Date.now()), 'Wochen-Streak')}${stat(sessions.length, sessions.length === 1 ? 'Training' : 'Trainings')}</div>
-    <div class="band"><div class="wahlfeld"><select id="exsel" aria-label="Übung wählen">${opts}</select>${ICON.down}</div>${graph}</div>
+    <div><div class="wahlfeld"><select id="exsel" aria-label="Übung wählen">${opts}</select>${ICON.down}</div>${graph}</div>
     <h3>Letzte Trainings</h3>
     ${hist ? `<div class="stapelliste">${hist}</div>` : '<p class="muted">Noch keine Trainings gespeichert.</p>'}
     ${sessions.length > histMax ? taste('data-a="older"', 'Ältere anzeigen') : ''}
@@ -275,7 +278,7 @@ function render() {
   const m = $('#main');
   if (m && old && m.dataset.view === old.dataset.view && m.dataset.uebung === old.dataset.uebung) m.scrollTop = y;
   if (!old || m.dataset.view !== old.dataset.view) viewAt = Date.now();
-  /* Neue Pause: Die Farbe läuft sichtbar aus dem Pult, bevor sie wieder steigt. */
+  /* Neue Pause: Die Röhre sinkt sichtbar nach unten, bevor sie wieder steigt. */
   const end = view === 'train' && restOn(a) ? a.rest.end : 0, pult = staged && end && end !== restSeen && $('#rest');
   restSeen = end;
   if (pult) {
