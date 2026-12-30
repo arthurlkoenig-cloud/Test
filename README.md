@@ -4,6 +4,8 @@ Trainings-App fürs Handy: Upper/Lower-Plan, pro Satz ein Tipp, automatische Ste
 
 Die ganze App steckt in **`satz-fuer-satz.html`**, daneben liegt nur ihre Schrift `schrift.woff2`. Zum Ausprobieren die Datei im Browser öffnen: Sie speichert dann nur auf diesem Gerät. Als Claude-Artefakt speichert sie zusätzlich in der Cloud.
 
+Im Ordner `entwurf-farbe` liegt ein Entwurf für ein anderes Aussehen. Er ist nicht Teil der App.
+
 ## Aussehen
 
 Schwarzer Grund, Licht heisst gemacht: auf der Startseite ein Licht pro Training der Woche, im Training eines pro Satz. Upper leuchtet kalt, Lower warm, nicht geschaffte Sätze rot. Sonst gibt es keine Farbe.

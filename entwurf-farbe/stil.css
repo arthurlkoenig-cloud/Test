@@ -1,0 +1,298 @@
+/* Gestaltung: Was eine Fläche mit runden Ecken hat, ist ein Knopf. Alles andere ist Text oder geht über die ganze Breite.
+   Weiss ist immer der Hauptknopf, Farbe heisst gewählt oder gemacht, Gelb heisst nicht geschafft.
+   Upper ist blau und Lower rot, wie die 20er- und die 25er-Scheibe. */
+/* fallback: Bei schlechtem Netz steht der Text gleich in der Schrift des Handys da. Kommt die eigene erst spät, wird nicht mehr gewechselt, sonst spränge beim Tippen alles. */
+@font-face{font-family:"Satz Grotesk";src:url("schrift.woff2") format("woff2");font-weight:400 700;font-stretch:75% 100%;font-display:fallback}
+:root{
+  color-scheme:dark;
+  --bg:#000; --taste:#30333b; --taste-an:#4b4f5b; --blatt:#191b1f; --linie:#25272d; --rahmen:#3d414b;
+  --ink:#fff; --ink-2:#b7bbc5; --ink-3:#8e939f; --gelb:#ffc83d;
+  /* Seitenrand. Auf breiten Bildschirmen wächst er mit, die Farbfläche geht trotzdem bis an die Kanten. */
+  --rand:max(clamp(14px,4.2vw,18px),50vw - 242px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+  /* Notch und Home-Balken: Der Platz dafür steckt in den Leisten, damit die Farbe bis an die Kanten geht. */
+  --oben:env(safe-area-inset-top,0px); --unten:env(safe-area-inset-bottom,0px);
+  --weich:cubic-bezier(.3,.7,.1,1);
+  padding:0;
+}
+/* farbe: kräftig. mittel: Knöpfe auf der Farbe. matt: erledigt. tief: Farbfläche, solange die Pause läuft. hell: Text auf Schwarz. */
+:root,.upper{--farbe:#2447ff;--mittel:#1730b8;--matt:#13257e;--tief:#0a1240;--hell:#a5b5ff}
+.lower,body[data-day="lower"]{--farbe:#d93a0c;--mittel:#8f2203;--matt:#651a05;--tief:#3a0f03;--hell:#ffab91}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:450 16px/1.4 "Satz Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;font-stretch:94%;overscroll-behavior:none;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+#app{height:100%;display:flex;flex-direction:column}
+.top,main,.dock,nav.tabs{padding-inline:var(--rand)}
+.top{--hoch:54px;position:relative;z-index:1;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:calc(var(--hoch) + var(--oben));padding-top:var(--oben)}
+.top.drei{display:grid;grid-template-columns:1fr auto 1fr}
+.top.drei>:last-child{justify-self:end}
+.top h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.015em;line-height:1.2;white-space:nowrap}
+main{flex:1;min-height:0;overflow:hidden auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:14px;padding-block:6px 24px;scrollbar-width:none}
+main::-webkit-scrollbar{display:none}
+main>*{flex:none}
+.dock{position:relative;flex:none;display:flex;flex-direction:column;gap:8px;padding-top:8px}
+#app>:last-child{padding-bottom:max(12px,var(--unten))}
+.dock:not(.pult)::before,main+nav.tabs::before{content:"";position:absolute;inset:auto 0 100% 0;height:22px;background:linear-gradient(rgba(0,0,0,0),#000);pointer-events:none}
+
+button{font:inherit;font-stretch:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+svg.zeichen{flex:none;width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+svg.voll{fill:currentColor;stroke-width:1.5}
+
+/* Knöpfe */
+.taste{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:48px;padding:0 14px;border-radius:15px;background:var(--taste);color:var(--ink);font-size:16px;font-weight:600;line-height:1.15;text-align:center;text-decoration:none;transition:transform .12s,background .12s}
+.taste:active,.primary:active:not(:disabled),.tag:active,.chip:active{transform:scale(.97)}
+.taste:active{background:var(--taste-an)}
+.taste:disabled{opacity:.38}
+.taste svg.zeichen{width:19px;height:19px}
+.taste.bad{color:#ffcdc6;background:#6e2a23}
+.primary{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:64px;padding:0 20px;border-radius:19px;background:#fff;color:#000;font-size:21px;font-weight:700;letter-spacing:-.01em;line-height:1.15;transition:transform .12s,background .25s,color .25s}
+.primary:disabled{background:var(--taste);color:var(--ink-2)}
+.row,.paar{display:flex;gap:8px}
+.row>*,.paar>*{flex:1;min-width:0}
+
+.muted{color:var(--ink-2);margin:0;text-wrap:pretty}
+.small{font-size:14.5px;color:var(--ink-2);margin:0;text-wrap:pretty}
+h2{font-size:27px;font-weight:700;line-height:1.1;letter-spacing:-.025em;margin:0;text-wrap:balance}
+h3{font-size:22px;font-weight:700;line-height:1.2;letter-spacing:-.02em;margin:12px 0 0}
+h3+.small{margin-top:3px}
+.nb{white-space:nowrap}
+.sync{min-width:0;font-size:13.5px;line-height:1.25;color:var(--ink-3);text-align:right}
+.sync.warn{color:var(--gelb)}
+/* Im Training steht der Speicherstand nur da, wenn etwas klemmt: klein unter dem Titel, der dafür etwas hochrückt. */
+.drei .sync{position:absolute;inset:calc(50% + var(--oben)/2 + 8px) 0 auto;text-align:center;font-size:12px;pointer-events:none}
+.drei:has(.sync:not([hidden])) h1{translate:0 -8px}
+
+/* Bereiche unten: ein Schalter mit drei Stellungen */
+nav.tabs{position:relative;flex:none;padding-top:10px}
+nav.tabs>div{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:19px;background:var(--blatt)}
+nav.tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;border-radius:15px;font-size:15px;font-weight:600;color:var(--ink-2)}
+nav.tabs svg.zeichen{width:20px;height:20px}
+nav.tabs button[aria-current="page"]{background:var(--taste-an);color:var(--ink)}
+
+/* Listen. Eine Tafel hat drei Spalten: Name, Sätze mal Wiederholungen, Gewicht. */
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li,.fest{display:flex;gap:14px;align-items:center;justify-content:space-between;min-height:47px;padding:6px 0;border-bottom:1px solid var(--linie)}
+ul.list li:last-child{border-bottom:0}
+ul.list li>div{flex:1;min-width:0;font-weight:500}
+.num{font-weight:700;white-space:nowrap;text-align:right}
+.tafel .num{min-width:4em}
+.tafel .mal{color:var(--ink-2);white-space:nowrap;text-align:right}
+.hin{display:block;font-size:14.5px;font-weight:450;color:var(--ink-2)}
+.hin.warn{color:var(--gelb)}
+.hin.up{color:var(--hell)}
+
+/* Striche: jeder ist ein Satz oder ein Training */
+.striche{display:flex;gap:3px}
+.striche i{width:12px;height:4px;border-radius:2px;background:#5f636f}
+.striche .an{background:var(--hell)}
+.striche .an.nein{background:var(--gelb)}
+
+/* Start */
+.woche .striche{gap:5px;margin-bottom:8px}
+.woche .striche i{flex:1;height:7px;border-radius:4px;background:var(--matt)}
+.woche .striche i.done{background:var(--farbe)}
+.zeile{display:flex;justify-content:space-between;gap:20px}
+.tage{display:grid;gap:7px}
+/* Upper und Lower sind zwei Knöpfe, und zusammen ein Körper: an der Hüfte geteilt. */
+.tag{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;width:100%;height:clamp(84px,15.6vh,118px);padding:0 20px;border-radius:24px;overflow:hidden;text-align:left;font-size:15.5px;font-weight:500;line-height:1.2;background:var(--taste);color:var(--ink-2);transition:transform .12s}
+.tag b{font-size:clamp(32px,9.6vw,40px);font-weight:700;letter-spacing:-.035em;line-height:.98;color:var(--ink)}
+.tag svg{position:absolute;right:14px;top:0;height:100%;fill:#6d717d}
+.tag[aria-pressed="true"],.tag.an{background:var(--farbe);color:#fff}
+.tag[aria-pressed="true"] svg,.tag.an svg{fill:#fff}
+.tag>*{z-index:1}
+.tag.neu{background:var(--taste)}
+.tag.neu::before{content:"";position:absolute;inset:0;background:var(--farbe);transform-origin:0 50%;animation:einlaufen .32s var(--weich) both}
+.tage+.list,.tage+.row{margin-top:8px}
+#restHome{margin:0;text-align:center;font-size:18px;font-weight:600}
+
+/* Training. Die Knöpfe mit den Übungen scrollen nicht mit, sie bleiben immer oben stehen. */
+.drei .taste{min-height:44px;border-radius:14px}
+.zurueck{width:48px;padding:0}
+.zurueck svg.zeichen{width:24px!important;height:24px!important;margin-left:-2px}
+.leiste{position:relative;z-index:1;flex:none;display:grid;grid-template-columns:repeat(4,auto);gap:6px;padding:0 var(--rand) 6px}
+.chip{display:flex;flex-direction:column;justify-content:center;gap:6px;min-height:47px;padding:0 clamp(6px,2.4vw,10px);border-radius:14px;background:var(--taste);text-align:left;font-size:clamp(12.5px,3.55vw,14px);font-weight:600;font-stretch:86%;line-height:1.1;white-space:nowrap;transition:transform .12s}
+.chip.fertig{background:var(--matt);color:var(--hell)}
+/* Der Haken hinter den Strichen: Übung fertig. */
+.chip.fertig .striche::after{content:"";width:5px;height:9px;margin:-4px 0 0 4px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(42deg)}
+.chip[aria-current]{background:var(--farbe);color:#fff}
+.chip[aria-current] i{background:rgba(255,255,255,.38)}
+.chip[aria-current] .an{background:#fff}
+.chip[aria-current] .an.nein{background:var(--gelb)}
+.exname{font-size:min(32px,calc((100vw - 2*var(--rand))/11.4));letter-spacing:-.03em;white-space:nowrap}
+main[data-view="train"]{gap:11px;padding-block:6px 8px}
+.saetze{display:flex;gap:7px;height:clamp(50px,8.6vh,74px)}
+/* Was noch kommt, ist ein leerer Rahmen. Der nächste Satz ist ein Knopf zum Abhaken, ein gemachter einer zum Korrigieren. */
+.set{flex:1;min-width:0;display:grid;place-items:center;border-radius:17px;box-shadow:inset 0 0 0 2px var(--rahmen);color:var(--ink-3);font-size:26px;font-weight:700;letter-spacing:-.02em}
+.set.now{background:var(--tief);box-shadow:inset 0 0 0 3px var(--farbe);color:var(--ink)}
+.set.ok{background:var(--farbe);box-shadow:none;color:#fff}
+.set.no{background:var(--gelb);box-shadow:none;color:#000}
+.set:active{transform:scale(.97)}
+.set.neu{animation:einrasten .32s var(--weich)}
+.hilfen{display:flex;gap:7px}
+.hilfen .taste{flex:1 1 auto;min-height:44px;padding:0 10px;font-size:15px;white-space:nowrap}
+.memo{margin:0;font-size:17px;font-weight:600;line-height:1.3;white-space:pre-line;overflow-wrap:anywhere}
+.notizen{display:grid;gap:4px}
+
+/* Das Pult: die Farbfläche unten, auf der man arbeitet. In der Pause wird sie dunkel und füllt sich von unten wieder. */
+.pult{isolation:isolate;padding-top:10px;border-radius:28px 28px 0 0;background:var(--tief);overflow:hidden}
+.pult::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--farbe);transform:scaleY(var(--p,1));transform-origin:50% 100%;transition:transform .28s linear}
+.pult.leert::before{transition:transform .55s var(--weich)}
+.pult .taste{background:var(--mittel)}
+.pult .taste:active{background:var(--tief)}
+.pult .small,.pult .muted{color:#fff}
+.pult:not(.pause) .p,.pause .o,.pult:not(.los) .l,.los .n{display:none!important}
+.info{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;margin:0;font-size:16px;font-weight:500;line-height:1.25}
+.info .taste{position:relative;min-height:38px;border-radius:12px;font-size:15px}
+.info .taste::after{content:"";position:absolute;inset:-5px}
+.werte{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:8px;height:116px}
+.wert{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.wert b{display:block;font-size:min(66px,calc((100vw - 2*var(--rand) - 8px)*.528/(var(--z)*.56 + .56)));font-weight:700;font-stretch:84%;letter-spacing:-.025em;line-height:64px;white-space:nowrap;font-kerning:none}
+.wert small{font-size:23px;font-weight:600;letter-spacing:-.01em;line-height:0;margin-left:5px}
+.fertig .wert b{opacity:.6}
+/* In der Pause steht oben die Zeit, darunter was danach kommt, darunter der Hauptknopf. */
+.pause .uhr{order:-1}
+.uhr{display:flex;align-items:stretch;justify-content:space-between;gap:12px;height:116px}
+.zeit{align-self:center;font-size:clamp(88px,29vw,116px);font-weight:700;font-stretch:80%;letter-spacing:-.03em;line-height:1;white-space:nowrap;font-kerning:none;margin-left:-.03em}
+.zeit i{display:inline-block;width:.54em;text-align:center;font-style:normal}
+.zeit .dp{position:relative;top:-.07em;margin-inline:.01em}
+.stapel{display:grid;gap:8px;flex:0 0 96px}
+.pause .primary{background:var(--mittel);color:#fff}
+.los .primary{animation:einrasten .4s var(--weich)}
+.pult .row{min-height:46px}
+.pult .row .taste{min-height:46px;font-size:15.5px;padding:0 8px;white-space:nowrap}
+.vorbei{font-weight:700}
+.alert{display:flex;align-items:center;gap:7px;padding-top:4px}
+.alert p{flex:1;margin:0;font-size:16px;line-height:1.25;text-wrap:pretty}
+.alert p b{display:block}
+.alert .taste{padding:0 18px}
+.frage{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:6px 0 -2px;font-size:24px;font-weight:700;letter-spacing:-.025em;line-height:1.15;white-space:nowrap}
+.frage .p{font-size:18px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.frage i{font-style:normal}
+.stepper{display:grid;grid-template-columns:minmax(0,1fr) 60px 60px;gap:8px;align-items:center}
+.stepper .taste{width:60px;min-height:60px;padding:0;border-radius:18px}
+.stepper .taste svg.zeichen{width:24px;height:24px}
+.stepper input{width:100%;min-width:0;height:60px;padding:0 14px;border:0;border-radius:18px;background:#000;box-shadow:inset 0 0 0 2px rgba(255,255,255,.34);color:var(--ink);font:inherit;font-size:36px;font-weight:700;font-stretch:88%;letter-spacing:-.03em;caret-color:#fff}
+.pult .stepper input{background:rgba(0,0,0,.5)}
+.stepper input:focus-visible{outline-offset:0}
+.stepper input::placeholder{color:rgba(255,255,255,.5)}
+
+/* Bänder: Farbflächen über die ganze Breite, zum Anschauen */
+.band{margin-inline:calc(-1*var(--rand));padding:16px var(--rand) 18px;background:var(--farbe)}
+.band .muted,.band .small,.band .tafel .mal{color:#fff}
+.band ul.list li{border-color:rgba(255,255,255,.22)}
+.top.farbig{background:var(--farbe)}
+.top.farbig .sync{color:#fff}
+.top.farbig+main{padding-top:0}
+.fazit{position:relative;display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:148px;padding-block:0 16px;overflow:hidden}
+.fazit svg{position:absolute;right:calc(var(--rand) - 6px);bottom:0;height:min(136px,34vw);fill:#fff}
+.fazit p{margin:0;font-size:19px;font-weight:600}
+.fazit .satzzahl small{font-size:26px;font-weight:700;font-stretch:94%;letter-spacing:-.02em}
+.fazit .satzzahl{white-space:nowrap;font-size:92px;font-weight:700;font-stretch:80%;letter-spacing:-.03em;line-height:.86;margin-left:-.03em}
+
+/* Übersicht und Plan */
+.stats{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px}
+.stat b{display:block;font-size:42px;font-weight:700;font-stretch:88%;letter-spacing:-.025em;line-height:1.05}
+.stat span{font-size:14.5px;color:var(--ink-2)}
+.wahlfeld{position:relative;display:flex;align-items:center;color:#fff}
+.wahlfeld svg{position:absolute;right:15px;pointer-events:none}
+select{width:100%;min-height:52px;padding:0 44px 0 16px;border:0;border-radius:16px;background:var(--mittel);color:#fff;font:600 19px/1.2 "Satz Grotesk",system-ui,sans-serif;letter-spacing:-.01em;-webkit-appearance:none;appearance:none;text-overflow:ellipsis}
+option,optgroup{background:#16171b;color:#fff;font-size:16px}
+.readout{min-height:88px;margin:14px 0 0;font-weight:500}
+.readout b{display:block;font-size:60px;font-weight:700;font-stretch:88%;font-kerning:none;letter-spacing:-.025em;line-height:1;margin-bottom:4px}
+.readout b small{font-size:23px;font-weight:600;letter-spacing:0;margin-left:5px}
+.chart{width:100%;height:auto;display:block;touch-action:pan-y;margin-top:12px;overflow:visible}
+/* Das Bild schrumpft mit dem Bildschirm, die Zahlen darin sollen gleich gross bleiben. */
+.chart text{fill:#fff;font-size:13px;font-weight:500}
+.stapelliste{display:grid;gap:7px}
+details{border-radius:17px;background:var(--taste)}
+summary{min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;padding:7px 16px;border-radius:17px;-webkit-tap-highlight-color:transparent}
+summary::-webkit-details-marker{display:none}
+summary>span:first-child{min-width:0;font-weight:600}
+summary em{font-style:normal;color:var(--ink-2);font-size:15px;white-space:nowrap}
+summary em,summary .num{margin-left:auto}
+summary svg.zeichen{width:20px;height:20px;color:var(--ink-2);transition:transform .25s}
+details[open]>summary svg.zeichen{transform:rotate(180deg)}
+.innen{padding:2px 16px 16px}
+.innen .list li{border-color:var(--rahmen)}
+.innen .taste{width:100%;background:var(--taste-an);margin-top:8px}
+.innen .taste.bad{background:#7a2f27}
+.fest{padding-inline:16px;min-height:56px;border:0}
+.farbpunkt{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:10px;background:var(--farbe)}
+.rules{margin:0;padding:0 0 0 18px;font-size:15.5px;color:var(--ink-2);display:flex;flex-direction:column;gap:8px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:19px;background:var(--blatt)}
+.seg button{min-height:48px;border-radius:15px;font-size:15px;font-weight:600;color:var(--ink-2);padding:4px 10px;line-height:1.2}
+.seg button[aria-pressed="true"]{background:var(--taste-an);color:var(--ink)}
+.schalter{position:relative;flex:none;width:42px;height:24px;margin-left:3px;border-radius:12px;background:#0b0c0e}
+.schalter::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:9px;background:var(--ink-3)}
+[aria-pressed="true"] .schalter{background:#fff}
+[aria-pressed="true"] .schalter::after{left:21px;background:#000}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.fields .wide{grid-column:1/-1}
+.fields label{display:flex;flex-direction:column;gap:5px;font-size:14.5px;color:var(--ink-2);min-width:0}
+.fields input,textarea{width:100%;min-height:50px;border:0;border-radius:13px;background:#000;color:var(--ink);padding:0 14px;font:600 17px/1.35 "Satz Grotesk",system-ui,sans-serif}
+textarea{padding:13px 14px;resize:vertical;overflow-wrap:anywhere}
+
+/* Fenster. cursor: Ohne ihn meldet Safari auf dem iPhone keinen Tipp daneben. */
+.overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.66);cursor:pointer;-webkit-tap-highlight-color:transparent;animation:erscheinen .2s both}
+.sheet{--rand:clamp(14px,4.2vw,18px);cursor:auto;width:100%;max-width:520px;max-height:calc(100% - 20px);overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:24px var(--rand) max(16px,var(--unten));border-radius:28px 28px 0 0;background:var(--blatt);animation:hoch .3s var(--weich) both}
+.sheet:focus{outline:none}
+.sheet .muted{margin-bottom:6px}
+.sheet .taste{min-height:54px;border-radius:17px}
+.sheet .stepper{margin-block:0 8px}
+.sheet .stepper .taste{min-height:60px}
+.file{position:relative;cursor:pointer}
+.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.file:focus-within{outline:3px solid #fff;outline-offset:2px}
+/* Geht über die ganze Breite, damit der Hinweis nicht wie ein Knopf aussieht. */
+.toast{position:fixed;inset:0 0 auto;z-index:30;display:grid;align-items:center;min-height:calc(var(--oben) + 54px);padding:calc(var(--oben) + 7px) 20px 7px;background:var(--gelb);color:#000;text-align:center;text-wrap:balance;font-weight:600;font-size:15px;line-height:1.25;pointer-events:none;animation:runter .28s var(--weich) both}
+
+@keyframes erscheinen{from{opacity:0}}
+@keyframes hoch{from{transform:translateY(60px);opacity:0}}
+@keyframes runter{from{transform:translateY(-100%)}}
+@keyframes einlaufen{from{transform:scaleX(0)}}
+@keyframes einrasten{0%{transform:scale(.9)}55%{transform:scale(1.035)}100%{transform:none}}
+
+@media (max-height:660px){
+  .top{--hoch:48px}
+  main{gap:10px;padding-block:4px 12px}
+  .drei .taste{min-height:42px}
+  .leiste{gap:5px;padding-bottom:4px}
+  .chip{min-height:44px;gap:5px}
+  .dock{gap:7px}
+  .pult{padding-top:4px;border-radius:24px 24px 0 0}
+  #app>:last-child{padding-bottom:max(9px,var(--unten))}
+  .info{min-height:34px}
+  .info .taste{min-height:34px}
+  .werte,.uhr{height:104px}
+  .wert b{line-height:52px;font-size:min(56px,calc((100vw - 2*var(--rand) - 8px)*.528/(var(--z)*.56 + .56)))}
+  .zeit{font-size:clamp(76px,25vw,92px)}
+  .primary{min-height:58px;font-size:20px}
+  .taste{min-height:46px}
+  .pult .row,.pult .row .taste{min-height:44px}
+  .stepper .taste,.sheet .stepper .taste{min-height:54px}
+  .stepper input{height:54px;font-size:32px}
+}
+@media (max-width:389px){.chart text{font-size:14px}}
+@media (max-width:350px){
+  .chart text{font-size:16px}
+  .taste{padding-inline:9px}
+  .leiste{gap:4px}
+  .chip{font-stretch:80%;padding-inline:6px 5px}
+  .hilfen .taste{padding-inline:7px;font-size:14px;gap:5px}
+  .hilfen svg.zeichen{width:16px!important;height:16px!important}
+  nav.tabs button{font-size:14px;gap:5px}
+}
+/* Quer gehalten: Upper und Lower nebeneinander. Im Training links die Übung, rechts das Pult über die ganze Höhe */
+@media (max-height:480px) and (min-width:560px){
+  .tage[role]{grid-template-columns:1fr 1fr}
+  .tag b{font-size:28px}
+  .tag{gap:3px}
+  #app:has(.pult){--rand:max(14px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));display:grid;grid-template:auto auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr)}
+  .pult{grid-area:1/2/4/3;justify-content:flex-end;border-radius:24px 0 0 24px}
+  .leiste{gap:4px}
+  .chip{padding-inline:6px 5px;font-size:12.5px;font-stretch:80%}
+  .hilfen .taste{padding-inline:7px;font-size:14px;gap:5px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
