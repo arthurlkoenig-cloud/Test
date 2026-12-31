@@ -1,6 +1,7 @@
 'use strict';
-/* Das neue Aussehen hat zwei Regeln: Was eine Fläche mit runden Ecken hat, ist ein Knopf, alles andere ist nur Text.
-   Und es bleibt ruhig: matte Farben, ein Hauch Schein nur um den Hauptknopf, kein Flackern. */
+/* Das neue Aussehen hat drei Regeln. Antippen kann man, was auf einer grauen Fläche liegt, und Zusammengehöriges teilt sich eine Fläche.
+   Es bleibt ruhig: matte Farben, ein Hauch Schein nur um den Hauptknopf, kein Flackern.
+   Und es bleibt aufgeräumt: Zu sehen ist nur, was man gerade braucht. */
 const {test, after, afterEach} = require('node:test');
 const assert = require('node:assert/strict');
 const {Device, shutdown, state, local, session, months, MONDAY} = require('./harness');
@@ -23,16 +24,21 @@ const full = () => local(
 
 /* Geht durch alle Ansichten und ruft an jeder Stelle check(name) auf. */
 async function everywhere(check) {
+  const sheet = async (open, name) => { await open(); await check(name); await d.cancel(); };
   await check('Start');
   await d.act('pick', 'lower'); await check('Start, Lower gewählt');
   await d.act('pick', 'upper'); await d.act('start'); await d.wait(4000); await check('Training mit Vorschlag');
-  await d.act('memo'); await check('Fenster Notiz'); await d.cancel();
-  await d.act('weight'); await check('Fenster Gewicht'); await d.cancel();
+  await sheet(() => d.act('mehr'), 'Fenster ⋯');
+  await sheet(() => d.memo(), 'Fenster Notiz');
+  await sheet(() => d.act('weight'), 'Fenster Gewicht');
   await d.act('deload-no'); await d.sets(1); await check('Pause');
-  await d.act('fix', 0); await check('Fenster Satz korrigieren'); await d.cancel();
-  await d.wait(151000); await check('Pause vorbei');
+  await sheet(() => d.act('mehr'), 'Fenster ⋯ in der Pause');
+  await sheet(() => d.mehr('Gemachte Sätze ändern'), 'Fenster Sätze');
+  await sheet(() => d.fix(0), 'Fenster Satz korrigieren');
+  await d.wait(151000); await check('nach der Pause');
   await d.act('fail'); await d.wait(4000); await d.sets(1); await check('Startgewicht in der Pause');
   await d.jump('Schrägbank'); await check('Übung fertig in der Pause'); await d.ready(); await check('Übung fertig');
+  await d.jump('Seitheben'); await d.sets(1); await d.jump('Bizeps'); await check('eine Übung angefangen, eine andere offen');
   await d.act('tab', 'home'); await check('Start mit laufendem Training');
   await d.act('resume'); await d.act('end'); await check('Fenster Beenden');
   await d.tap('#layer button:has-text("Alle Sätze geschafft")'); await check('Zusammenfassung');
@@ -40,11 +46,12 @@ async function everywhere(check) {
   await d.act('summary-ok');
   await d.act('tab', 'stats'); await check('Übersicht');
   await d.tap('details.past summary'); await check('Übersicht, Training offen');
-  await d.act('delete'); await check('Fenster Löschen'); await d.cancel();
+  await sheet(() => d.act('delete'), 'Fenster Löschen');
   await d.act('tab', 'plan'); await check('Plan');
   await d.tap('details[data-ex="lat"] summary'); await check('Plan, Übung offen');
-  await d.act('backup'); await check('Fenster Sichern'); await d.cancel();
-  await d.act('restore'); await check('Fenster Einlesen'); await d.cancel();
+  for (const [key, name] of [['steigern', 'Gewicht erhöhen'], ['ton', 'Ton'], ['regeln', 'Regeln'], ['sicherung', 'Sicherung']]) { await d.tap(`details[data-ex="${key}"] summary`); await check('Plan, ' + name + ' offen'); }
+  await sheet(() => d.act('backup'), 'Fenster Sichern');
+  await sheet(() => d.act('restore'), 'Fenster Einlesen');
 }
 
 /* Misst nach, was wirklich zu sehen ist: macht ein Bild der Seite und gibt es fn(px, arg) im Browser. px(x, y) ist die Farbe an dieser Stelle. */
@@ -74,19 +81,22 @@ function lookAtButtons(px) {
   for (const el of root.querySelectorAll('button, a, summary, select, label.file, [data-a]')) {
     if (el.looked || !el.checkVisibility()) continue;
     const b = el.getBoundingClientRect(), s = getComputedStyle(el), name = (el.innerText || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 40);
-    /* Ein Schalter mit mehreren Stellungen liegt als Ganzes auf einer Fläche. */
-    const group = el.closest('nav.tabs > div, .seg'), f = (group || el).getBoundingClientRect(), x = (f.left + f.right) / 2, y = (f.top + f.bottom) / 2;
+    /* Was keine eigene Farbe hat, liegt mit anderem zusammen auf einer Fläche. Fenster und Listen sind so breit wie ihre Zeilen: Dort zählt links und rechts. */
+    const plain = s.backgroundImage === 'none' && /, 0\)$/.test(s.backgroundColor), group = plain ? el.closest('nav.tabs > div, .seg, .paar, .leiste, .gruppe, .wert') : el.matches('.sheet > .taste') ? el : null;
+    const f = (group || el).getBoundingClientRect(), x = (f.left + f.right) / 2, y = group ? (b.top + b.bottom) / 2 : (f.top + f.bottom) / 2;
+    if (plain && !group) { el.looked = true; bad.push('liegt auf keiner Fläche: ' + name); continue; }
     const free = [[b.left + 14, b.top + 4], [b.right - 14, b.bottom - 4]].every(([p, q]) => { const hit = document.elementFromPoint(p, q); return hit && (el.contains(hit) || hit.contains(el)); });
     const main = el.closest('main'), edge = main && main.getBoundingClientRect();
     if (!free || edge && (b.top < edge.top + 22 && main.scrollTop > 0 || b.bottom > edge.bottom - 28 && main.scrollTop < main.scrollHeight - main.clientHeight - 1)) { missing = missing || el; continue; }
     el.looked = true; n++;
-    /* An mindestens drei Seiten muss sich die Fläche oder ihr Rand vom Grund abheben. Unten geht eine offene Zeile weiter. */
-    const sides = [[f.left, y, 1, 0], [f.right - 1, y, -1, 0], [x, f.top, 0, 1], [x, f.bottom - 1, 0, -1]].map(([p, q, dx, dy]) => {
+    /* Eine eigene Fläche muss sich an mindestens drei Seiten vom Grund abheben, eine gemeinsame links und rechts von ihren Zeilen. */
+    const sides = [[f.left, y, 1, 0], [f.right - 1, y, -1, 0], ...(group ? [] : [[x, f.top, 0, 1], [x, f.bottom - 1, 0, -1]])].map(([p, q, dx, dy]) => {
       const out = px(p - 3 * dx, q - 3 * dy);
       return Math.max(...[1, 4].map(k => apart(out, px(p + k * dx, q + k * dy))));
     }).sort((p, q) => q - p);
-    if (!el.disabled && sides[2] < (group ? 0.0175 : 0.034)) bad.push(`kaum zu sehen (${sides.map(v => v.toFixed(3)).join(' ')}): ${name}`);
-    if (parseFloat(s.borderTopLeftRadius) < 10) bad.push('eckig: ' + name);
+    if (!el.disabled && sides[group ? 1 : 2] < (group ? 0.0175 : 0.034)) bad.push(`kaum zu sehen (${sides.map(v => v.toFixed(3)).join(' ')}): ${name}`);
+    const round = getComputedStyle(group && group !== el ? group : el);
+    if (group !== el && parseFloat(round.borderTopLeftRadius) < 10) bad.push('eckig: ' + name);
     /* Der Finger trifft auch noch ein paar Pixel daneben, wenn der Knopf dort unsichtbar weiterreicht. */
     const more = Math.max(0, -2 * parseFloat(getComputedStyle(el, '::after').top) || 0);
     if (b.height + more < 44 || b.width + more < 44) bad.push(`zu klein (${Math.round(b.width)} × ${Math.round(b.height)}): ${name}`);
@@ -123,8 +133,8 @@ test('nichts anderes sieht aus wie ein Knopf', async () => {
         const face = s.backgroundImage !== 'none' || (c.length === 3 || c[3] > 0.05);
         if (!face || parseFloat(s.borderTopLeftRadius) < 8 || b.width < 36 || b.height < 24) continue;
         if (el.closest('button, a, summary, select, label.file, input, textarea')) continue;
-        /* Behälter, die selbst nur aus Knöpfen bestehen oder am Bildschirmrand kleben */
-        if (el.matches('nav.tabs > div, .seg, details, .sheet')) continue;
+        /* Gemeinsame Flächen: Auf jeder muss etwas liegen, was man antippen kann. Das Fenster klebt am Bildschirmrand. */
+        if (el.matches('.sheet') || el.matches('nav.tabs > div, .seg, .paar, .leiste, .gruppe, .wert') && el.querySelector('button, summary')) continue;
         out.push(el.tagName + '.' + el.className + ' ' + el.innerText.slice(0, 30));
       }
       return out;
@@ -165,18 +175,6 @@ test('die Seite selbst lässt sich nie verschieben, und kein Text liegt über ei
   d = null;
 });
 
-test('ein Tipp auf den nächsten Satz hakt ihn ab, ein Doppeltipp zählt trotzdem nur einen', async () => {
-  await open({storage: local(state())});
-  await d.act('start');
-  const count = async () => { const a = (await d.store()).S.active.v; return a.data.incline ? a.data.incline.sets.length : 0; };
-  await d.page.locator('.set.now').dblclick(); await d.wait(700);
-  assert.equal(await count(), 1);
-  assert.equal(await d.page.locator('.sheet').count(), 0, 'das Korrigieren geht dabei nicht auf');
-  await d.tap('.set.now');
-  assert.equal(await count(), 2);
-  assert.equal(await d.page.locator('button.set.ok').count(), 2);
-});
-
 test('auch in der Pause lässt sich das Gewicht für den nächsten Satz ändern', async () => {
   await open({storage: local(state())});
   await d.act('start'); await d.sets(1);
@@ -212,7 +210,7 @@ test('in der Pause ist der Hauptknopf aus, lädt sich mit der Zeit auf und geht 
   await d.wait(75000); await check(0.5, false, 'nach der Hälfte');
   await d.wait(45000); await check(0.8, false, 'kurz vor dem Ende');
   await d.wait(30500); await check(0, true, 'Pause vorbei');
-  assert.equal(await d.text('.vorbei'), 'Pause vorbei');
+  assert.equal(await d.text('.info'), 'Satz 2 von 3');
   /* Der Übergang läuft nur einmal, nicht bei jedem Tipp danach noch einmal. */
   await d.act('reps', 1);
   assert.equal(await d.page.evaluate(() => document.querySelector('.pult .primary').getAnimations().length), 0);
@@ -247,7 +245,7 @@ test('auf dem iPhone bleiben alle Knöpfe und Titel frei von Notch und Home-Balk
   });
 });
 
-test('quer gehalten sind im Training alle Knöpfe zu sehen', async () => {
+test('quer gehalten sind im Training und beim laufenden Training alle Knöpfe zu sehen', async () => {
   for (const [width, height] of [[844, 390], [667, 375]]) {
     await open({storage: full(), viewport: {width, height}});
     const lost = async where => assert.deepEqual(await d.page.evaluate(() => [...document.querySelectorAll('.dock button, .chip, .top button')].filter(el => {
@@ -260,29 +258,55 @@ test('quer gehalten sind im Training alle Knöpfe zu sehen', async () => {
     await click('.primary[data-a="done"]'); await d.wait(700); await lost('Pause');
     await d.wait(151000); await lost('Pause vorbei');
     await d.jump('Latzug'); await lost('Startgewicht');
+    await d.act('tab', 'home');
+    const under = await d.page.evaluate(() => { const edge = document.querySelector('.dock').getBoundingClientRect().top; return [...document.querySelectorAll('main button')].filter(el => el.getBoundingClientRect().bottom > edge).map(el => el.innerText); });
+    assert.deepEqual(under, [], `${width} × ${height}: Start mit laufendem Training`);
     await d.close();
   }
   d = null;
 });
 
-test('Upper und Lower stehen ganz da, der Text hat überall Luft und liegt nie unter der Figur', async () => {
-  for (const [width, height] of [[390, 712], [320, 568], [844, 390], [667, 375]]) {
-    await open({storage: full(), viewport: {width, height}});
-    const where = `${width} × ${height}`;
-    const tiles = () => d.page.evaluate(() => [...document.querySelectorAll('.tag')].map(el => {
-      const b = el.getBoundingClientRect(), text = [...el.querySelectorAll('b, span')].map(x => x.getBoundingClientRect()), body = [...el.querySelectorAll('path')].map(x => x.getBoundingClientRect());
-      return {frei: text.every(p => body.every(q => p.right + 2 < q.left || p.left > q.right || p.bottom < q.top || p.top > q.bottom)), ganz: b.top >= 0 && b.bottom <= document.querySelector('.dock').getBoundingClientRect().top, oben: Math.min(...text.map(x => x.top)) - b.top, unten: b.bottom - Math.max(...text.map(x => x.bottom))};
-    }));
-    const check = (list, count) => {
-      assert.equal(list.length, count, where);
-      for (const x of list) assert.ok(x.ganz && x.frei && x.oben >= 5 && x.unten >= 5, `${where}: ${JSON.stringify(x)}`);
-    };
-    check(await tiles(), 2);
-    await d.act('start'); await d.act('done'); await d.act('tab', 'home');
-    check(await tiles(), 1);
-    await d.close();
-  }
-  d = null;
+test('Upper und Lower stehen ganz da, der Name hat überall Luft und berührt nie die Figur', async () => {
+  const sizes = [[320, 480], [320, 568], [360, 640], [360, 740], [375, 667], [390, 664], [390, 712], [390, 760], [412, 820], [430, 860], [768, 1000], [667, 375], [844, 390]];
+  await open({storage: full()});
+  await d.page.evaluate(() => document.fonts.ready);
+  const tiles = async count => {
+    for (const [width, height] of sizes) {
+      await d.page.setViewportSize({width, height});
+      const list = await d.page.evaluate(() => [...document.querySelectorAll('.tag')].map(el => {
+        const b = el.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(el.querySelector('b'));
+        const t = range.getBoundingClientRect(); let luft = 1e9;
+        /* Abstand vom Namen zum nächsten Punkt auf dem Umriss der Figur */
+        for (const p of el.querySelectorAll('path')) {
+          const m = p.getScreenCTM(), long = p.getTotalLength();
+          for (let i = 0; i < 50; i++) { const q = p.getPointAtLength(long * i / 50).matrixTransform(m); luft = Math.min(luft, Math.hypot(Math.max(t.left - q.x, 0, q.x - t.right), Math.max(t.top + t.height * 0.12 - q.y, 0, q.y - t.bottom))); }
+        }
+        return {luft: Math.round(luft), ganz: b.top >= 0 && b.bottom <= document.querySelector('.dock').getBoundingClientRect().top, oben: Math.round(t.top - b.top), unten: Math.round(b.bottom - t.bottom)};
+      }));
+      assert.equal(list.length, count);
+      for (const x of list) assert.ok(x.ganz && x.luft >= 6 && x.oben >= 5 && x.unten >= 5, `${width} × ${height}: ${JSON.stringify(list)}`);
+    }
+  };
+  await tiles(2);
+  await d.page.setViewportSize({width: 390, height: 712});
+  await d.act('start'); await d.act('done'); await d.act('tab', 'home');
+  await tiles(1);
+});
+
+/* „Ein wenig zu cluttered“ hiess es über die erste Fassung. Dort lagen im Training 47 Kästchen, Striche und Zeichen auf dem Bildschirm, und beim Start standen 36 Textstücke. */
+test('es bleibt aufgeräumt: auf jedem Bildschirm liegt nur wenig', async () => {
+  await open({storage: full(), viewport: {width: 390, height: 712}});
+  const things = () => d.page.evaluate(() => {
+    const seen = el => { const b = el.getBoundingClientRect(); return b.width > 2 && b.height > 2 && b.bottom > 0 && b.top < innerHeight && el.checkVisibility({visibilityProperty: true}); };
+    const face = el => { const s = getComputedStyle(el); return s.backgroundImage !== 'none' || !/, 0\)$/.test(s.backgroundColor) || parseFloat(s.borderTopWidth) > 0; };
+    const all = [...document.querySelectorAll('#app *')].filter(seen), svg = all.filter(el => el.matches('svg'));
+    return {formen: all.filter(el => !el.closest('svg') && el.tagName !== 'HEADER' && face(el)).length + svg.length, texte: all.filter(el => !el.closest('svg, .vh') && [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim())).length};
+  });
+  const seen = {Start: await things()};
+  await d.act('start'); await d.act('deload-no'); seen.Training = await things();
+  await d.act('done'); seen.Pause = await things();
+  await d.wait(151000); seen['nach der Pause'] = await things();
+  for (const [where, {formen, texte}] of Object.entries(seen)) assert.ok(formen <= 17 && texte <= 23, `${where}: ${JSON.stringify(seen)}`);
 });
 
 /* „Ein wenig zu flashy“ hiess es über den Entwurf davor. Damit es ruhig bleibt, steht das hier als Regel. */

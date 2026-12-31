@@ -176,8 +176,17 @@ class Device {
   wait(ms, page = this.page) { return page.clock.runFor(ms); }
   /* Tippen und danach die kurze Doppeltipp-Sperre abwarten. */
   async tap(sel, page = this.page) { await page.locator(sel).first().click(); await this.wait(700, page); }
-  /* Abhaken geht auch mit einem Tipp auf den nächsten Satz. Gemeint ist hier immer der grosse Knopf. */
-  async act(name, v, page = this.page) { await this.tap(`${name === 'done' ? '.primary' : ''}[data-a="${name}"]${v == null ? '' : `[data-v="${v}"]`}`, page); }
+  /* Die Einstellungen im Plan sind eingeklappt: Zuerst geht ihre Zeile auf. */
+  async act(name, v, page = this.page) {
+    const row = {mode: 'steigern', sound: 'ton', beep: 'ton', backup: 'sicherung', restore: 'sicherung'}[name], sel = `[data-a="${name}"]${v == null ? '' : `[data-v="${v}"]`}`;
+    if (row && !await this.has(sel, page)) await this.tap(`details[data-ex="${row}"] summary`, page);
+    await this.tap(sel, page);
+  }
+  /* Was hinter „⋯“ liegt: Video, Notiz, gemachte Sätze, später machen. In der Pause auch das Gewicht. */
+  async mehr(text) { await this.act('mehr'); await this.tap(`#layer .taste:has-text("${text}")`); }
+  later() { return this.mehr('Später machen'); }
+  memo() { return this.mehr('Notiz'); }
+  async fix(i) { await this.mehr('Gemachte Sätze ändern'); await this.tap(`#layer .taste:has-text("Satz ${i + 1}:")`); }
   text(sel, page = this.page) { return page.locator(sel).first().innerText(); }
   has(sel, page = this.page) { return page.locator(sel).first().isVisible(); }
   async store(page = this.page) { return JSON.parse(await page.evaluate(k => localStorage.getItem(k), KEY)); }
@@ -190,7 +199,7 @@ class Device {
   async sets(n) { for (let i = 0; i < n; i++) await this.act('done'); }
   /* Gewicht im Training über das Fenster ändern. */
   async weight(kg) {
-    await this.tap('[data-a="weight"]:visible');
+    await (await this.has('[data-a="weight"]') ? this.act('weight') : this.mehr('Gewicht ändern'));
     await this.page.locator('#newW').fill(String(kg).replace('.', ','));
     await this.tap('#layer .primary');
   }
@@ -201,9 +210,11 @@ class Device {
   }
   cancel() { return this.tap('.sheet > button:last-of-type'); }
   async jump(name) { await this.tap(`.chip:has-text("${name}")`); }
+  /* Die Striche der aktuellen Übung: wie viele Sätze geschafft sind. */
+  good() { return this.page.locator('.info .an:not(.nein)').count(); }
   /* Die fünf Tage der Woche oben auf der Startseite, der Reihe nach. */
   async days() { return (await this.page.locator('.woche i').evaluateAll(all => all.map(el => el.getAttribute('aria-label').split(' ')[0]))).join(''); }
-  /* In der Pause steht unten nur „Pause beenden“. Wer früher weitermacht, tippt zuerst darauf. */
+  /* In der Pause steht statt „Nicht geschafft“ „Pause beenden“. Wer früher weitermacht, tippt zuerst darauf. */
   async ready() { if (await this.has('[data-a="rest-skip"]')) await this.act('rest-skip'); }
   /* Die Wertung nach dem Training liegt hinter einem Tipp auf die Zeile. */
   async failAfter(id) {

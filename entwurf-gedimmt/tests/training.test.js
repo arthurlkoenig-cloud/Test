@@ -47,7 +47,7 @@ test('ein Doppeltipp zählt nur einen Satz', async () => {
 test('eine besetzte Übung lässt sich nach hinten schieben und kommt am Ende wieder dran', async () => {
   await open({storage: local(state())});
   await d.act('start');
-  await d.act('later');
+  await d.later();
   assert.equal(await d.text('.exname'), 'Latzug Obergriff');
   await d.sets(3 + 2 + 3 + 2 + 2 + 2 + 2);
   assert.equal(await d.text('.exname'), 'Schrägbrustpresse');
@@ -59,7 +59,8 @@ test('nach einem Neustart geht das Training an derselben Stelle weiter', async (
   await d.page.reload();
   await d.wait(100);
   assert.equal(await d.text('.exname'), 'Latzug Obergriff');
-  assert.equal(await d.page.locator('.set.ok').count(), 2);
+  assert.equal(await d.good(), 2);
+  assert.match(await d.text('.info'), /Satz 3 von 3|Danach 50 kg × 8/);
 });
 
 /* ---------- Progression ---------- */
@@ -94,7 +95,7 @@ test('nicht geschafft: Gewicht und Wiederholungen bleiben, nach dem dritten Mal 
 
 test('der leichtere Vorschlag wird beim nächsten Mal angeboten und übernommen', async () => {
   await lat({w: 50, reps: 10, fails: 3, deload: 45});
-  assert.match(await d.text('.card.alert'), /45 kg/);
+  assert.match(await d.text('.alert'), /45 kg/);
   await d.act('deload-yes');
   const c = await d.ex('lat');
   assert.deepEqual([c.w, c.reps, c.fails, c.deload], [45, 8, 0, null]);
@@ -157,17 +158,17 @@ test('schwerer und dann rückgängig: Gewicht und Ziel des Satzes sind wieder da
 test('wer heute schon leichter trainiert als vorgeschlagen, bekommt den Vorschlag nicht mehr', async () => {
   await lat({w: 50, reps: 10, fails: 3, deload: 45});
   await d.sets(1); await d.weight(40);
-  assert.equal(await d.page.locator('.card.alert').count(), 0);
+  assert.equal(await d.page.locator('.alert').count(), 0);
 });
 
-test('ein falsch eingetragener Satz lässt sich durch Antippen korrigieren', async () => {
+test('ein falsch eingetragener Satz lässt sich über „⋯“ korrigieren', async () => {
   await lat({w: 50, reps: 10});
   await d.act('fail'); await d.sets(2);
   await d.jump('Latzug');
-  await d.act('fix', 0);
+  await d.fix(0);
   await d.page.locator('#newR').fill('10');
   await d.tap('#layer .primary');
-  assert.equal(await d.page.locator('.set.ok').count(), 3);
+  assert.equal(await d.good(), 3);
   await finish();
   const c = await d.ex('lat');
   assert.deepEqual([c.w, c.reps, c.fails], [50, 11, 0]);
@@ -177,7 +178,7 @@ test('wird ein Satz nach unten korrigiert, zählt die Übung als nicht geschafft
   await lat({w: 50, reps: 10});
   await d.sets(3);
   await d.jump('Latzug');
-  await d.act('fix', 2);
+  await d.fix(2);
   await d.tap('.sheet .stepper button[data-d^="-"]');
   await d.tap('#layer .primary');
   await finish();
@@ -189,7 +190,7 @@ test('wird ein Satz nach unten korrigiert, zählt die Übung als nicht geschafft
 test('nach einer Korrektur zählt beim Zurücknehmen nur noch, was wirklich dasteht', async () => {
   await lat({w: 50, reps: 10});
   await d.act('fail'); await d.sets(1);
-  await d.act('fix', 0);
+  await d.fix(0);
   await d.page.locator('#newR').fill('10');
   await d.tap('#layer .primary');
   await d.act('undo');
@@ -406,8 +407,8 @@ test('nach der Pause kommt genau ein Ton, auch wenn die App erst danach wieder o
   assert.equal(await d.tones(), 0);
   await d.wait(150000);
   assert.equal(await d.tones(), 1);
-  assert.equal(await d.text('.vorbei'), 'Pause vorbei');
   assert.equal(await d.has('#restTime'), false);
+  assert.equal(await d.text('.info'), 'Satz 2 von 3');
 });
 
 test('der Timer stimmt nach einem App-Wechsel', async () => {
@@ -427,14 +428,16 @@ test('−15 nach dem Pausenende piept nicht noch einmal', async () => {
   assert.equal(await d.tones(), 1);
 });
 
-test('+15 nach dem Pausenende startet nochmals 15 Sekunden', async () => {
+test('+15 verlängert die Pause, der Ton kommt dann entsprechend später', async () => {
   await lat();
   await d.sets(1);
-  await d.wait(151000);
+  await d.wait(140000);
   await d.act('rest', 15);
-  assert.match(await d.text('#restTime'), /^0:1[45]$/);
+  assert.match(await d.text('#restTime'), /^0:2[0-4]$/);
+  await d.wait(10000);
+  assert.equal(await d.tones(), 0);
   await d.wait(16000);
-  assert.equal(await d.tones(), 2);
+  assert.equal(await d.tones(), 1);
 });
 
 /* ---------- Nach dem Training ---------- */
@@ -476,7 +479,7 @@ test('der Wochen-Streak zählt Wochen mit fünf Trainings, die laufende Woche er
   for (const week of [1, 2]) for (let i = 0; i < 5; i++) list.push(session(MONDAY - week * 7 * day + i * day, i % 2 ? 'lower' : 'upper', {lat: [[8, 45]]}));
   list.push(session(MONDAY - 3 * 7 * day, 'upper', {lat: [[8, 45]]}));
   await open({storage: local(state(), months(...list))});
-  assert.match(await d.text('.woche'), /0 von 5 diese Woche\s+Streak: 2 Wochen/);
+  assert.match(await d.text('.woche'), /0 von 5 diese Woche/);
   await d.act('tab', 'stats');
   const stats = await d.page.locator('.stat b').allInnerTexts();
   assert.deepEqual(stats, ['0/5', '2', '11']);
