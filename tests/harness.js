@@ -137,10 +137,12 @@ function shim({withCloud, brokenStorage, hot, downloads, noWake}) {
   window.__silentRemoval = () => {
     const set = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').set;
     const mute = e => e.stopImmediatePropagation();
-    Object.defineProperty(Element.prototype, 'innerHTML', {configurable: true, set(v) {
+    const stumm = f => function (...args) {
       window.addEventListener('change', mute, true);
-      try { set.call(this, v); } finally { window.removeEventListener('change', mute, true); }
-    }});
+      try { return f.apply(this, args); } finally { window.removeEventListener('change', mute, true); }
+    };
+    Object.defineProperty(Element.prototype, 'innerHTML', {configurable: true, set: stumm(set)});
+    Element.prototype.remove = stumm(Element.prototype.remove);
   };
   if (brokenStorage) Object.defineProperty(window, 'localStorage', {configurable: true, get() { throw new DOMException('denied', 'SecurityError'); }});
 }
@@ -171,12 +173,27 @@ class Device {
     await page.clock.install({time: this.now});
     await page.goto(ORIGIN, {waitUntil: 'domcontentloaded'});
     await page.clock.pauseAt(this.now + 1000);
+    await this.settle(page);
     return page;
   }
-  wait(ms, page = this.page) { return page.clock.runFor(ms); }
+  /* Die Uhr der App steht still, bis ein Test sie weiterdreht. Bewegungen laufen dagegen in echter Zeit: Sie springen hier ans Ende. */
+  async wait(ms, page = this.page) { await page.clock.runFor(ms); await this.settle(page); }
+  settle(page = this.page) {
+    return page.evaluate(async () => { for (let i = 0; i < 3; i++) { document.getAnimations().forEach(a => a.finish()); await null; await null; } });
+  }
   /* Tippen und danach die kurze Doppeltipp-Sperre abwarten. */
   async tap(sel, page = this.page) { await page.locator(sel).first().click(); await this.wait(700, page); }
-  async act(name, v, page = this.page) { await this.tap(`[data-a="${name}"]${v == null ? '' : `[data-v="${v}"]`}`, page); }
+  /* Die Einstellungen im Plan sind eingeklappt: Zuerst geht ihre Zeile auf. */
+  async act(name, v, page = this.page) {
+    const row = {mode: 'steigern', sound: 'ton', beep: 'ton', backup: 'sicherung', restore: 'sicherung'}[name], sel = `[data-a="${name}"]${v == null ? '' : `[data-v="${v}"]`}`;
+    if (row && !await this.has(sel, page)) await this.tap(`details[data-ex="${row}"] summary`, page);
+    await this.tap(sel, page);
+  }
+  /* Was hinter „⋯“ liegt: Video, Notiz, gemachte Sätze, später machen. In der Pause auch das Gewicht. */
+  async mehr(text) { await this.act('mehr'); await this.tap(`#layer .taste:has-text("${text}")`); }
+  later() { return this.mehr('Später machen'); }
+  memo() { return this.mehr('Notiz'); }
+  async fix(i) { await this.mehr('Gemachte Sätze ändern'); await this.tap(`#layer .taste:has-text("Satz ${i + 1}:")`); }
   text(sel, page = this.page) { return page.locator(sel).first().innerText(); }
   has(sel, page = this.page) { return page.locator(sel).first().isVisible(); }
   async store(page = this.page) { return JSON.parse(await page.evaluate(k => localStorage.getItem(k), KEY)); }
@@ -189,7 +206,7 @@ class Device {
   async sets(n) { for (let i = 0; i < n; i++) await this.act('done'); }
   /* Gewicht im Training über das Fenster ändern. */
   async weight(kg) {
-    await this.tap('[data-a="weight"]:visible');
+    await (await this.has('[data-a="weight"]') ? this.act('weight') : this.mehr('Gewicht ändern'));
     await this.page.locator('#newW').fill(String(kg).replace('.', ','));
     await this.tap('#layer .primary');
   }
@@ -200,9 +217,11 @@ class Device {
   }
   cancel() { return this.tap('.sheet > button:last-of-type'); }
   async jump(name) { await this.tap(`.chip:has-text("${name}")`); }
-  /* Selten Gebrauchtes liegt hinter „⋯“. */
-  async more(label) { await this.act('mehr'); await this.tap(`.sheet .punkt:has-text("${label}")`); }
-  /* In der Pause steht unten nur „Pause beenden“. Wer früher weitermacht, tippt zuerst darauf. */
+  /* Die grossen Striche der aktuellen Übung: wie viele Sätze geschafft sind. */
+  good() { return this.page.locator('.saetze .an:not(.nein)').count(); }
+  /* Die fünf Tage der Woche oben auf der Startseite, der Reihe nach. */
+  async days() { return (await this.page.locator('.woche i').evaluateAll(all => all.map(el => el.getAttribute('aria-label').split(' ')[0]))).join(''); }
+  /* In der Pause steht statt „Nicht geschafft“ „Pause beenden“. Wer früher weitermacht, tippt zuerst darauf. */
   async ready() { if (await this.has('[data-a="rest-skip"]')) await this.act('rest-skip'); }
   /* Die Wertung nach dem Training liegt hinter einem Tipp auf die Zeile. */
   async failAfter(id) {

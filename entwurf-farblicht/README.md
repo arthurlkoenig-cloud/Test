@@ -1,6 +1,8 @@
 # Entwurf „Farblicht“
 
-Verbindet zwei Aussehen von „Satz für Satz“: „Licht“, so sieht die App heute aus, und den früheren Entwurf „Farbe“ (Commit 094c3a6). Zum Anschauen. **Die App selbst (`../satz-fuer-satz.html`) ist davon nicht betroffen.**
+Verbindet zwei Aussehen von „Satz für Satz“: „Licht“, so sah die App bis Commit dfc9cfa aus, und den früheren Entwurf „Farbe“ (Commit 094c3a6). Zum Anschauen. **Die App selbst (`../satz-fuer-satz.html`) ist davon nicht betroffen.**
+
+Bauen und Testen gehen nur mit der App von damals: zuerst `git checkout dfc9cfa`.
 
 Die Idee: **Alles ist dunkel, bis man es anmacht.**
 
