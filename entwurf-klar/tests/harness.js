@@ -210,8 +210,8 @@ class Device {
   }
   cancel() { return this.tap('.sheet > button:last-of-type'); }
   async jump(name) { await this.tap(`.chip:has-text("${name}")`); }
-  /* Die Striche der aktuellen Übung: wie viele Sätze geschafft sind. */
-  good() { return this.page.locator('.info .an:not(.nein)').count(); }
+  /* Die grossen Striche der aktuellen Übung: wie viele Sätze geschafft sind. */
+  good() { return this.page.locator('.saetze .an:not(.nein)').count(); }
   /* Die fünf Tage der Woche oben auf der Startseite, der Reihe nach. */
   async days() { return (await this.page.locator('.woche i').evaluateAll(all => all.map(el => el.getAttribute('aria-label').split(' ')[0]))).join(''); }
   /* In der Pause steht statt „Nicht geschafft“ „Pause beenden“. Wer früher weitermacht, tippt zuerst darauf. */

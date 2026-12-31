@@ -261,11 +261,12 @@ test('die laufende Pause ist auch auf der Startseite zu sehen', async () => {
   assert.match(await d.text('.dock'), /2:2\d/);
 });
 
-test('die Leiste zeigt bei angefangenen Übungen, wie weit man ist', async () => {
+test('die Leiste zeigt bei jeder Übung, wie weit man ist', async () => {
   await open({storage: local(state())});
   await d.act('start'); await d.sets(1); await d.later();
   assert.match(await d.text('.chip:has-text("Schrägbank")'), /1 von 3/);
-  assert.equal(await d.page.locator('.chip .striche').count(), 1, 'Striche hat nur, was angefangen ist und wartet');
+  assert.match(await d.text('.chip:has-text("Latzug")'), /0 von 3/);
+  assert.deepEqual(await d.page.locator('.chip').evaluateAll(all => all.map(el => el.querySelectorAll('.an').length)), [1, 0, 0, 0, 0, 0, 0, 0]);
 });
 
 test('im Training lässt sich nichts verschieben, solange alles auf den Bildschirm passt', async () => {
@@ -281,7 +282,7 @@ test('klemmt das Speichern, steht das im Training oben zwischen den zwei Knöpfe
     await d.wait(1000); await d.act('start');
     cloud.reject = 'quota_exceeded';
     await d.sets(1); await d.wait(3000);
-    const m = await d.page.evaluate(() => { const box = s => document.querySelector(s).getBoundingClientRect(); return {text: box('#sync'), links: box('.drei .rund'), rechts: box('[data-a="end"]'), namen: box('.leiste')}; });
+    const m = await d.page.evaluate(() => { const box = s => document.querySelector(s).getBoundingClientRect(); return {text: box('#sync'), links: box('.drei [data-a="tab"]'), rechts: box('[data-a="end"]'), namen: box('.leiste')}; });
     assert.ok(m.text.height > 8 && m.text.top >= 0 && m.text.bottom <= m.namen.top, `${width}: Meldung bei ${m.text.top} bis ${m.text.bottom}`);
     assert.ok(m.text.left >= m.links.right + 4 && m.text.right <= m.rechts.left - 4, `${width}: Meldung von ${m.text.left} bis ${m.text.right}`);
     await d.close();
@@ -305,7 +306,7 @@ test('ohne Startgewicht ist auch während der Pause der Name der Übung ganz zu 
 });
 
 test('im Training stehen oben immer alle Übungen mit Namen, auch nach dem Scrollen', async () => {
-  const names = ['Schrägbank', 'Latzug', 'Schulterpresse', 'Seitheben', 'Pec Deck', 'Trizeps', 'Bizeps', 'Reverse'];
+  const names = ['Schrägbank', 'Latzug', 'Schulter', 'Seitheben', 'Pec Deck', 'Trizeps', 'Bizeps', 'Reverse'];
   const seen = () => d.page.evaluate(() => [...document.querySelectorAll('.chip')].filter(el => {
     const b = el.getBoundingClientRect();
     return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
@@ -388,7 +389,7 @@ for (const [width, height] of SIZES) {
           if (el.closest('.dock, nav.tabs, #layer') && (b.bottom > vh + 0.5 || b.top < 0)) bad.push('nicht sichtbar: ' + el.innerText);
           for (const t of texts(el)) if (t.left < b.left + 2 || t.right > b.right - 2) bad.push(`Text zu breit: ${el.innerText} (${Math.round(t.left - b.left)} bis ${Math.round(t.right - b.left)} von ${Math.round(b.width)})`);
         }
-        for (const el of document.querySelectorAll('h1, .exname, .chip span, .tag b, .taste, .primary, .paar button, .info span, nav.tabs button')) {
+        for (const el of document.querySelectorAll('h1, .exname, .chip span, .tag b, .tag small, .taste, .primary, .reihe button, .zahl b, .zahl small, .saetze span, .heute b, nav.tabs button')) {
           if (!el.checkVisibility() || el.matches('.mini')) continue;
           const tops = new Set(texts(el).map(q => Math.round(q.top / 4)));
           if (tops.size > 1) bad.push('bricht um: ' + el.innerText);

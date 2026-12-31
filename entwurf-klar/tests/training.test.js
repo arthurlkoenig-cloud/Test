@@ -60,7 +60,7 @@ test('nach einem Neustart geht das Training an derselben Stelle weiter', async (
   await d.wait(100);
   assert.equal(await d.text('.exname'), 'Latzug Obergriff');
   assert.equal(await d.good(), 2);
-  assert.match(await d.text('.info'), /Satz 3 von 3|Danach 50 kg × 8/);
+  assert.match(await d.text('.zeit'), /Danach 50 kg × 8/);
 });
 
 /* ---------- Progression ---------- */
@@ -408,7 +408,7 @@ test('nach der Pause kommt genau ein Ton, auch wenn die App erst danach wieder o
   await d.wait(150000);
   assert.equal(await d.tones(), 1);
   assert.equal(await d.has('#restTime'), false);
-  assert.equal(await d.text('.info'), 'Satz 2 von 3');
+  assert.equal(await d.text('.saetze .jetzt'), 'Satz 2');
 });
 
 test('der Timer stimmt nach einem App-Wechsel', async () => {

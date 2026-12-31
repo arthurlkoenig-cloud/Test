@@ -1,4 +1,6 @@
-/* In der Pause steht die Restzeit an der Stelle von Gewicht und Wiederholungen. Der Hauptknopf lädt sich dabei von links nach rechts auf (--p von 0 bis 1). */
+/* Die Ziffern der Sekunden sind alle gleich breit, sonst wackelt die Zeit beim Zählen. */
+const ziffern = t => t.replace(/\d(?!.*:)/g, '<i>$&</i>');
+/* In der Pause steht die Restzeit in der Anzeige. Der Hauptknopf lädt sich dabei von links nach rechts auf (--p von 0 bis 1). */
 function paintRest() {
   const a = S.active.v, box = $('#rest'), home = $('#restHome');
   if (!box && !home) return;
@@ -8,14 +10,12 @@ function paintRest() {
     return;
   }
   const r = a.rest, ms = Math.max(0, r.end - Date.now()), left = Math.ceil(ms / 1000);
-  if (home) { home.textContent = left ? 'Pause: noch ' + mmss(left) : 'Pause vorbei'; return; }
+  if (home) { home.innerHTML = left ? 'Pause: noch ' + ziffern(mmss(left)) : 'Pause vorbei'; return; }
   /* Am Ende der Pause wechseln die Knöpfe ihre Aufgabe. Ein Tipp in diesem Moment soll nicht den falschen treffen. */
   if (!left && box.classList.contains('pause')) {
-    for (const el of box.querySelectorAll('.werte, .paar')) { el.inert = true; setTimeout(() => { el.inert = false; }, 650); }
-    box.classList.add('frisch');
+    for (const el of box.querySelectorAll('.anzeige, .fuss')) { el.inert = true; setTimeout(() => { el.inert = false; }, 650); }
   }
   box.classList.toggle('pause', left > 0);
-  const [min, sec] = mmss(left).split(':');
-  $('#restTime').innerHTML = `${min}<span class="dp">:</span><i>${sec[0]}</i>${sec[1]}`;
+  $('#restTime').innerHTML = ziffern(mmss(left));
   box.style.setProperty('--p', left ? 1 - Math.min(1, ms / 1000 / r.total) : 1);
 }

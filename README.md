@@ -4,7 +4,7 @@ Trainings-App fürs Handy: Upper/Lower-Plan, pro Satz ein Tipp, automatische Ste
 
 Die ganze App steckt in **`satz-fuer-satz.html`**, daneben liegt nur ihre Schrift `schrift.woff2`. Zum Ausprobieren die Datei im Browser öffnen: Sie speichert dann nur auf diesem Gerät. Als Claude-Artefakt speichert sie zusätzlich in der Cloud.
 
-In den Ordnern `entwurf-farblicht` (kräftig) und `entwurf-gedimmt` (ruhig) liegen zwei Entwürfe für ein anderes Aussehen. Sie sind nicht Teil der App.
+In den Ordnern `entwurf-farblicht` (kräftig) und `entwurf-klar` (ruhig und sachlich) liegen zwei Entwürfe für ein anderes Aussehen. Sie sind nicht Teil der App.
 
 ## Aussehen
 

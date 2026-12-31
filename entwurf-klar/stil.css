@@ -1,0 +1,301 @@
+/* Gestaltung „Klar“: Jeder Satz ist ein Strich, überall gleich gezeichnet. Farbig heisst gemacht, rot nicht geschafft, grau noch offen.
+   Farbe hat sonst nur der gewählte Tag: Upper blau, Lower orange. Hell ist pro Bildschirm nur eines, der Hauptknopf.
+   Drei Grautöne: die Anzeige zum Ablesen, die Taste zum Antippen, die gewählte oder gedrückte Taste. */
+/* fallback: Bei schlechtem Netz steht der Text gleich in der Schrift des Handys da. Kommt die eigene erst spät, wird nicht mehr gewechselt, sonst spränge beim Tippen alles. */
+@font-face{font-family:"Satz Sans";src:url("schrift.woff2") format("woff2");font-weight:300 700;font-stretch:78% 125%;font-display:fallback}
+:root{
+  color-scheme:dark;
+  --anzeige:#151518; --taste:#25252a; --an:#3d3d45; --strich:#484852; --linie:rgba(255,255,255,.1);
+  --ink:#f5f5f7; --ink-2:#a9a9b3; --ink-3:#868690; --rot:#ff5d5d;
+  --rand:max(clamp(16px,5.13vw,20px),50vw - 240px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+  /* Notch und Home-Balken: Der Platz dafür steckt in den Leisten. */
+  --oben:env(safe-area-inset-top,0px); --unten:env(safe-area-inset-bottom,0px);
+  --weich:cubic-bezier(.3,.7,.1,1);
+  padding:0;
+}
+:root,.upper{--farbe:#5b93ff}
+.lower,body[data-day="lower"]{--farbe:#ffa24a}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+html,body{height:100%;margin:0}
+body{background:#000;color:var(--ink);font:400 16px/1.4 "Satz Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-stretch:100%;overscroll-behavior:none;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+#app{height:100%;display:flex;flex-direction:column}
+.top,main,.dock{padding-inline:var(--rand)}
+.top{--hoch:52px;position:relative;z-index:1;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:calc(var(--hoch) + var(--oben));padding-top:var(--oben)}
+.top h1{margin:0;font-size:17px;font-weight:600;line-height:1.2;white-space:nowrap}
+/* relative: Sonst zählt, was nur für Vorlesehilfen dasteht, zur Höhe der ganzen Seite, und sie liesse sich verschieben. */
+main{position:relative;flex:1;min-height:0;overflow:hidden auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:16px;padding-block:12px 24px;scrollbar-width:none}
+main::-webkit-scrollbar{display:none}
+main>*{flex:none}
+/* Gescrolltes verschwindet weich unter der Kopfzeile. Der Verlauf ist so hoch wie der Abstand darunter, sonst läge er auf der ersten Zeile. */
+.top:not(.drei)::after{content:"";position:absolute;inset:100% 0 auto;height:12px;background:linear-gradient(#000,rgba(0,0,0,0));pointer-events:none}
+.dock{position:relative;flex:none;display:flex;flex-direction:column;gap:10px;padding-block:8px 10px}
+#app>:last-child{padding-bottom:max(14px,var(--unten))}
+.dock:not(.pult)::before,main+nav.tabs::before{content:"";position:absolute;inset:auto 0 100%;height:24px;background:linear-gradient(rgba(0,0,0,0),#000);pointer-events:none}
+
+button{font:inherit;font-stretch:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+svg.zeichen{flex:none;width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+svg.punkte{stroke-width:3.2}
+svg.auf{color:var(--ink-3)}
+
+/* Striche */
+.striche{display:flex;gap:3px}
+.striche i{flex:1 1 0;max-width:13px;height:4px;border-radius:2px;background:var(--strich)}
+i.an{background:var(--farbe)!important}
+i.an.nein{background:var(--rot)!important}
+i.neu{transform-origin:0 50%;animation:ziehen .35s var(--weich)}
+
+/* Tasten. Auf einer Fläche sind sie eine Stufe heller, damit man sie dort ebenso gut sieht. */
+.eingabe,.innen,.sheet{--taste:#303037;--an:#4b4b55}
+.taste{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0;min-height:48px;padding:0 16px;border-radius:14px;background:var(--taste);color:var(--ink);font-size:15.5px;font-weight:500;line-height:1.2;text-align:center;text-decoration:none;transition:background .12s}
+.taste:active,.feld:active>.reihe,.reihe>button:active{background:var(--an)}
+.taste.klein{flex:none;min-height:44px;padding:0 14px;border-radius:12px;font-size:15px}
+.taste.eckig{width:44px;padding:0}
+.taste.bad{color:#ff8f8f}
+/* In der Pause ist der Hauptknopf aus und lädt sich von links nach rechts wieder auf (--p von 0 bis 1). Auf dem hellen Teil steht derselbe Text schwarz. */
+.primary{position:relative;display:grid;place-items:center;width:100%;min-height:62px;padding:0 16px;border-radius:18px;background:var(--ink);color:#000;font-size:19px;font-weight:600;line-height:1.15;transition:transform .12s}
+.primary:active:not(:disabled){transform:scale(.985)}
+.primary:disabled,.pause .primary{background:var(--taste);color:var(--ink)}
+.pause .primary::after{content:attr(data-t);content:attr(data-t) / "";position:absolute;inset:0;display:grid;place-items:center;padding:inherit;border-radius:inherit;background:var(--ink);color:#000;clip-path:inset(0 calc((1 - var(--p,0))*100%) 0 0);transition:clip-path .28s linear}
+.leert .primary{animation:aus .4s ease-out}
+.fuss,.row{display:flex;gap:8px}
+.fuss{min-height:48px}
+.fuss:empty{visibility:hidden}
+.fuss>*{flex:1 1 0;min-width:max-content;padding:0 10px}
+.row>*{flex:1;min-width:0}
+
+.muted{color:var(--ink-2);margin:0;text-wrap:pretty}
+.small{font-size:14.5px;line-height:1.35;color:var(--ink-2);margin:0;text-wrap:pretty}
+h2{font-size:24px;font-weight:600;line-height:1.15;letter-spacing:-.018em;margin:0;text-wrap:balance}
+h3{font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-.012em;margin:12px 0 0}
+h3+.small{margin-top:4px}
+h3+.gruppe{margin-top:-4px}
+.nb{white-space:nowrap}
+.sync{min-width:0;font-size:13.5px;line-height:1.2;color:var(--ink-3);text-align:right}
+.sync.warn{color:#ff8f8f}
+
+/* Bereiche unten */
+nav.tabs{position:relative;flex:none;display:grid;grid-template-columns:repeat(3,1fr);padding-inline:calc(var(--rand) - 12px);border-top:1px solid var(--linie)}
+#app>nav.tabs:last-child{padding-bottom:var(--unten)}
+nav.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;font-size:13px;font-weight:500;line-height:1.2;color:var(--ink-3)}
+nav.tabs button svg{width:24px;height:24px}
+nav.tabs button[aria-current="page"]{color:var(--ink)}
+
+/* Listen, deren Zeilen sich antippen lassen, liegen auf einer Fläche und haben rechts einen Pfeil. */
+.gruppe{border-radius:18px;background:var(--anzeige);overflow:hidden}
+.gruppe>*+*{border-top:1px solid var(--linie)}
+.gruppe:has(summary) .fest{padding-right:42px}
+.gruppe:not(:has(summary)){background:none;border-radius:0}
+.gruppe:not(:has(summary)) .fest{padding-inline:0}
+.fest,summary{min-height:56px;display:flex;align-items:center;gap:12px;padding:8px 16px}
+summary{cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
+summary:active{background:var(--taste)}
+summary:focus-visible{outline-offset:-3px;border-radius:18px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:8px;height:8px;margin:0 2px 0 4px;border:solid var(--ink-3);border-width:0 1.9px 1.9px 0;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+summary>span:first-child,.fest>span:first-child{flex:1;min-width:0;line-height:1.25}
+summary em{font-style:normal;color:var(--ink-2);font-size:14.5px;white-space:nowrap}
+.innen{padding:4px 16px 16px}
+.innen>*+.small,.innen>.small+*{margin-top:12px}
+.innen .taste{width:100%;margin-top:8px}
+ul{list-style:none;margin:0;padding:0}
+ul.list li{display:flex;gap:14px;align-items:center;justify-content:space-between;min-height:44px;padding:6px 0;border-top:1px solid var(--linie)}
+ul.list li:first-child{border-top:0}
+/* Vier Sätze mit zwei Gewichten brauchen viel Platz: Dann brechen die Zahlen um, der Name bleibt ganz. */
+ul.list li>div{flex:1;min-width:min-content}
+.mal,.num{text-align:right;text-wrap:balance}
+.mal{color:var(--ink-2)}
+.num{font-weight:600}
+summary .num,.fest .num{white-space:nowrap}
+.tafel .num{min-width:4.1em}
+.hin{display:block;font-size:14px;font-weight:400;line-height:1.25;color:var(--ink-2)}
+.hin.warn{color:#ff8f8f}
+.hin.up{color:var(--farbe)}
+.unter{display:flex;align-items:center;gap:10px;min-height:14px;margin-top:3px}
+.unter .striche{max-width:61px}
+.unter .striche i{flex:0 1 auto;width:13px}
+
+/* Start. Alle Übungen des Tages sollen ohne Scrollen zu sehen sein: Auf kleineren Handys rücken die Zeilen etwas zusammen. */
+main[data-view="home"]{gap:18px;padding-bottom:16px}
+main[data-view="home"]+.dock::before{height:16px}
+.woche .striche{gap:6px;margin-bottom:9px}
+.woche .striche i{max-width:none;height:6px;border-radius:3px}
+.tage{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tag{display:flex;flex-direction:column;justify-content:center;gap:1px;min-height:78px;padding:0 18px;border-radius:18px;background:var(--taste);text-align:left;transition:transform .12s}
+.tag:active{transform:scale(.98)}
+.tag b{font-size:23px;font-weight:600;line-height:1.2;letter-spacing:-.015em}
+.tag small{font-size:14px;line-height:1.3;color:var(--ink-2)}
+.tag[aria-pressed="true"]{background:color-mix(in srgb,var(--farbe) 17%,#000);box-shadow:inset 0 0 0 2px var(--farbe)}
+.tag[aria-pressed="true"] small{color:var(--ink)}
+.laeuft h2{margin-bottom:3px}
+.heute{margin-top:-8px;flex:0 1 calc(var(--n)*45px);min-height:calc(var(--n)*38.5px);display:grid;grid-auto-rows:minmax(0,1fr)}
+.heute li{display:grid;grid-template-columns:minmax(0,1fr) 61px minmax(66px,auto);align-items:center;column-gap:10px;border-top:1px solid var(--linie);font-size:clamp(14.5px,4.1vw,16px);line-height:1.2}
+.heute li:first-child{border-top:0}
+.heute b{font-weight:600;text-align:right;white-space:nowrap}
+#restHome{margin:0;text-align:center;font-weight:500}
+#restTime i,#restHome i{display:inline-block;width:.6em;letter-spacing:0;text-align:center;font-style:normal}
+
+/* Training. Die Namen der Übungen scrollen nicht mit, sie bleiben immer oben stehen. */
+.drei{--hoch:58px;display:grid;grid-template-columns:minmax(44px,1fr) minmax(0,auto) minmax(max-content,1fr)}
+.drei>:last-child{justify-self:end}
+/* Klemmt das Speichern, steht das im Training an der Stelle des Titels. */
+.mitte{text-align:center}
+.mitte .sync{display:block;font-size:13px;text-align:center;text-wrap:balance}
+.mitte:has(.sync:not([hidden])) h1{position:absolute;clip-path:inset(50%)}
+.leiste{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 0;padding:3px calc(var(--rand) - 8px) 0}
+.chip{display:flex;flex-direction:column;justify-content:center;gap:8px;min-height:46px;padding:0 8px;border-radius:12px;text-align:left;font-size:13px;font-weight:500;line-height:1.1;white-space:nowrap;color:var(--ink-2)}
+.chip:active{background:var(--anzeige)}
+.chip[aria-current]{background:var(--taste);color:var(--ink)}
+.chip .striche i{max-width:none}
+.chip[aria-current] i{background:#63636e}
+main[data-view="train"]{flex:0 1 auto;gap:3px;padding-block:16px 2px}
+.kopf{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.exname{font-size:min(27px,calc((100vw - 2*var(--rand) - 54px)/(var(--n)*.548)));letter-spacing:-.022em;white-space:nowrap}
+/* Platz für zwei Zeilen ist immer da. So steht die Anzeige bei jeder Übung gleich. */
+.notizen{display:grid;align-content:start;gap:2px;min-height:44px}
+.memo{margin:0;line-height:1.35;white-space:pre-line;overflow-wrap:anywhere}
+
+/* Das Pult: womit man arbeitet. Die Anzeige füllt den Platz, die Knöpfe stehen unten beim Daumen. */
+.pult{flex:1 0 auto;justify-content:flex-end;padding-top:10px}
+.pult:not(.pause) .p,.pause .o{display:none!important}
+.saetze{list-style:none;margin:0 0 2px;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.saetze li{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;font-size:14px;font-weight:500;line-height:18px;color:var(--ink-3);white-space:nowrap}
+.saetze li>span{min-height:18px}
+.saetze i{width:100%;height:8px;border-radius:4px;background:var(--strich)}
+.saetze .jetzt,.saetze .getan{color:var(--ink)}
+.saetze .jetzt i{background:#73737e}
+.saetze svg{width:18px;height:18px;color:var(--rot)}
+.pult:not(.pause):has(.alert) .saetze{display:none}
+.anzeige{flex:1 1 0;min-height:132px;max-height:clamp(200px,37vh,320px);container-type:size;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-radius:20px;background:var(--anzeige);overflow:hidden}
+.feld{display:flex;flex-direction:column;min-width:0}
+.feld+.feld{border-left:1px solid #000}
+.feld:focus-visible,.reihe>button:focus-visible{outline-offset:-3px;border-radius:20px}
+.zahl{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+/* --z zählt die Ziffern: Auch 102,5 passt in die halbe Breite. */
+.zahl b{font-size:56px;font-size:min(78px,35cqh,calc((50cqw - 20px)/(var(--z)*.63)));font-weight:500;font-stretch:104%;letter-spacing:-.045em;line-height:1.05;white-space:nowrap;font-kerning:none}
+.zahl small{font-size:14.5px;line-height:1.25;color:var(--ink-2)}
+.zeit b{font-size:min(106px,43cqh,29cqw)}
+.zahl.fertig{gap:0}
+.zahl.fertig svg{width:min(76px,36cqh);height:min(76px,36cqh);stroke-width:1.5;color:var(--farbe)}
+.reihe{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:52px;border-top:1px solid #000;background:var(--taste);font-size:15.5px;font-weight:500;transition:background .12s}
+.reihe>*{display:grid;place-items:center;transition:background .12s}
+.reihe>*+*{border-left:1px solid #000}
+.alert{display:flex;align-items:center;gap:8px}
+.alert p{flex:1;margin:0;font-size:15px;line-height:1.3;color:var(--ink-2);text-wrap:pretty}
+.alert p b{display:block;font-weight:600;color:var(--ink)}
+.eingabe{flex:1 0 auto;max-height:clamp(200px,37vh,320px);display:flex;flex-direction:column;gap:8px;padding:18px 16px 16px;border-radius:20px;background:var(--anzeige)}
+.frage{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0;font-size:20px;font-weight:600;letter-spacing:-.012em;line-height:1.2;white-space:nowrap}
+.frage .p{font-size:16px;font-weight:500;letter-spacing:0}
+.stepper{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px;gap:8px}
+.eingabe .stepper{margin-top:auto;padding-top:4px}
+.stepper .taste{min-height:56px;padding:0}
+.stepper input{width:100%;min-width:0;height:56px;padding:0 16px;border:0;border-radius:14px;background:#000;box-shadow:inset 0 0 0 1.5px #5d5d67;color:var(--ink);font:inherit;font-size:30px;font-weight:500;letter-spacing:-.03em;caret-color:var(--farbe)}
+.stepper input:focus-visible{outline-offset:0}
+.stepper input::placeholder{color:var(--ink-3)}
+
+/* Nach dem Training: jeder gemachte Satz als Strich, nach Übungen gruppiert. */
+.fazit{padding:8px 0 6px}
+.fazit p{margin:0;font-size:17px;font-weight:500}
+.fazit .satzzahl{font-size:clamp(84px,25vw,104px);font-weight:500;font-stretch:104%;font-kerning:none;letter-spacing:-.05em;line-height:.95;margin-left:-.05em}
+.spur{display:flex;gap:9px;margin-top:20px}
+.spur span{flex:var(--n) 1 0;display:flex;gap:3px;min-width:0}
+.spur i{flex:1;height:8px;border-radius:3px}
+
+/* Übersicht und Plan */
+.stats{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:10px;margin-bottom:4px}
+.stat b{display:block;font-size:34px;font-weight:500;font-stretch:104%;font-kerning:none;letter-spacing:-.04em;line-height:1.15}
+.stat span{font-size:14px;color:var(--ink-2);white-space:nowrap}
+.wahlfeld{position:relative;display:flex;align-items:center}
+.wahlfeld svg{position:absolute;right:14px;pointer-events:none}
+select{width:100%;min-height:52px;padding:0 44px 0 16px;border:0;border-radius:14px;background:var(--taste);color:var(--ink);font:500 17px/1.2 "Satz Sans",system-ui,sans-serif;-webkit-appearance:none;appearance:none;text-overflow:ellipsis}
+option,optgroup{background:var(--anzeige);color:var(--ink);font-size:16px}
+.readout{min-height:86px;margin:20px 0 0;color:var(--ink-2)}
+.readout b{display:block;font-size:56px;font-weight:500;font-stretch:104%;font-kerning:none;letter-spacing:-.045em;line-height:1.05;margin:0 0 5px -.03em;color:var(--ink)}
+.readout b small{font-size:20px;letter-spacing:0;color:var(--ink-2);margin-left:6px}
+.chart{width:100%;height:auto;display:block;touch-action:pan-y;margin-top:14px;overflow:visible}
+/* Das Bild schrumpft mit dem Bildschirm, die Zahlen darin sollen gleich gross bleiben. */
+.chart text{fill:var(--ink-3);font-size:13px}
+.farbpunkt{display:inline-block;width:13px;height:4px;border-radius:2px;margin-right:11px;vertical-align:.24em;background:var(--farbe)}
+.rules{padding:0 0 0 18px;list-style:disc;font-size:15px;color:var(--ink-2);display:flex;flex-direction:column;gap:8px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:14px;background:#000}
+.seg button{min-height:48px;border-radius:11px;font-size:14.5px;font-weight:500;color:var(--ink-2);padding:4px 8px;line-height:1.2}
+.seg button[aria-pressed="true"]{background:var(--an);color:var(--ink)}
+.schalter{position:relative;flex:none;width:42px;height:24px;border-radius:12px;background:#0b0b0d}
+.schalter::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:9px;background:var(--ink-3)}
+[aria-pressed="true"] .schalter{background:var(--ink)}
+[aria-pressed="true"] .schalter::after{left:21px;background:#000}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.fields .wide{grid-column:1/-1}
+.fields label{display:flex;flex-direction:column;gap:5px;font-size:14px;color:var(--ink-2);min-width:0}
+.fields input,textarea{width:100%;min-height:48px;border:0;border-radius:12px;background:#000;color:var(--ink);padding:0 14px;font:500 17px/1.35 "Satz Sans",system-ui,sans-serif}
+textarea{padding:12px 14px;resize:vertical;overflow-wrap:anywhere}
+
+/* Fenster: Zusammengehöriges liegt auf einer Fläche, der Weg zurück steht immer zuunterst für sich.
+   cursor: Ohne ihn meldet Safari auf dem iPhone keinen Tipp daneben. */
+.overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.72);cursor:pointer;-webkit-tap-highlight-color:transparent;animation:erscheinen .2s both}
+.sheet{--rand:clamp(16px,5.13vw,20px);cursor:auto;width:100%;max-width:520px;max-height:calc(100% - 20px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:24px var(--rand) max(16px,var(--unten));border-radius:24px 24px 0 0;background:#19191c;animation:hoch .3s var(--weich) both}
+.sheet:focus{outline:none}
+.sheet>*{flex:none}
+.sheet .muted{margin:-4px 0 8px}
+.sheet>.taste{min-height:54px;border-radius:0}
+.sheet>.taste+.taste:not(:last-child){margin-top:-9px}
+.sheet>:not(.taste)+.taste{border-radius:16px 16px 0 0}
+.sheet>.taste:not(:has(+.taste:not(:last-child))){border-bottom-left-radius:16px;border-bottom-right-radius:16px}
+.sheet>.taste:last-child{border-radius:16px}
+.punkt{justify-content:flex-start}
+.punkt svg{color:var(--ink-2)}
+.file{position:relative;cursor:pointer}
+.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.file:focus-within{outline:3px solid #fff;outline-offset:2px}
+.toast{position:fixed;inset:calc(var(--oben) + 3px) var(--rand) auto;z-index:30;display:grid;align-items:center;min-height:50px;padding:6px 16px;border-radius:14px;background:var(--an);color:#fff;text-align:center;text-wrap:balance;font-weight:500;font-size:15px;line-height:1.27;pointer-events:none;animation:runter .28s var(--weich) both}
+
+@keyframes erscheinen{from{opacity:0}}
+@keyframes hoch{from{transform:translateY(60px);opacity:0}}
+@keyframes runter{from{transform:translateY(-16px);opacity:0}}
+@keyframes ziehen{from{transform:scaleX(0)}}
+/* Die Pause beginnt: Der Hauptknopf geht aus. */
+@keyframes aus{from{background:var(--ink);color:#000}}
+
+@media (max-height:680px){
+  .top{--hoch:48px}
+  .drei{--hoch:52px}
+  main{gap:12px;padding-block:8px 12px}
+  .top:not(.drei)::after{height:8px}
+  main[data-view="home"]{gap:14px;padding-bottom:12px}
+  main[data-view="home"]+.dock::before{height:12px}
+  .tag{min-height:66px}
+  main[data-view="train"]{padding-block:8px 2px}
+  .chip{min-height:44px;gap:7px}
+  .pult{gap:8px;padding-top:6px}
+  #app>:last-child{padding-bottom:max(10px,var(--unten))}
+  .primary{min-height:56px;font-size:18px}
+  .fuss{min-height:46px}
+  .fuss>*{min-height:46px}
+  .reihe{height:46px}
+  .anzeige{min-height:112px}
+  .eingabe{padding:12px 14px}
+}
+@media (max-height:600px){.drei{--hoch:48px}}
+/* Auf schmalen Handys werden die Namen oben schmaler, nicht kleiner. */
+@media (max-width:389px){.chart text{font-size:14px}.chip{font-stretch:88%}}
+@media (max-width:350px){
+  .fest,summary{gap:8px;padding-inline:14px;font-size:15px;font-stretch:90%}
+  .innen{padding-inline:14px}
+  ul.list li{gap:10px;font-size:15px;font-stretch:84%}
+  .chart text{font-size:16px}
+  .taste{padding-inline:12px}
+  .chip{font-stretch:79%;padding-inline:6px}
+  .leiste{padding-inline:calc(var(--rand) - 6px)}
+}
+/* Quer gehalten: im Training links die Übung, rechts das Pult über die ganze Höhe */
+@media (max-height:480px) and (min-width:560px){
+  :root{--rand:max(18px,50vw - 330px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}
+  #app:has(.pult){--rand:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));display:grid;grid-template:auto auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr)}
+  .pult{grid-area:1/2/4/3;padding-top:14px}
+  .anzeige{max-height:none}
+  .exname{font-size:min(26px,calc((50vw - 2*var(--rand) - 54px)/(var(--n)*.548)))}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

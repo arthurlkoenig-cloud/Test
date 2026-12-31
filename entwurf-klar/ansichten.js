@@ -1,21 +1,22 @@
-/* ---------- Striche: jeder ist ein Satz, farbig, wenn er gemacht ist ---------- */
-const striche = (sets, n, fresh) => `<span class="striche" aria-hidden="true">${Array.from({length:Math.max(n, sets.length)}, (_, k) => {
-  const s = sets[k];
-  return `<i${s ? ` class="an${s.ok ? '' : ' nein'}${fresh && k === sets.length - 1 ? ' neu' : ''}"` : ''}></i>`;
-}).join('')}</span>`;
+/* ---------- Striche: jeder ist ein Satz. Farbig heisst gemacht, rot nicht geschafft, grau noch offen. ---------- */
+const strich = (s, fresh) => `<i${s ? ` class="an${s.ok ? '' : ' nein'}${fresh ? ' neu' : ''}"` : ''}></i>`;
+const striche = (sets, n) => `<span class="striche" aria-hidden="true">${Array.from({length:Math.max(n, sets.length)}, (_, k) => strich(sets[k])).join('')}</span>`;
 
 /* ---------- Anzeigen ---------- */
 const icon = (path, cls = '') => `<svg class="zeichen${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 const ICON = {
-  back:icon('M14.5 5.5 8 12l6.5 6.5'), down:icon('m6.5 9.5 5.5 5.5 5.5-5.5'), minus:icon('M5.5 12h13'), plus:icon('M5.5 12h13M12 5.5v13'), mehr:icon('M5.4 12h.01M12 12h.01M18.6 12h.01', ' punkte')
+  back:icon('M14.5 5.5 8 12l6.5 6.5'), down:icon('m7 9.75 5 5 5-5', ' auf'), minus:icon('M6 12h12'), plus:icon('M6 12h12M12 6v12'), mehr:icon('M5.5 12h.01M12 12h.01M18.5 12h.01', ' punkte'),
+  nein:icon('m7 7 10 10M17 7 7 17'), haken:icon('m4.5 12.75 5 5 10-11'),
+  training:icon('M3 12h2M19 12h2M7 7v10M17 7v10M7 12h10'), verlauf:icon('M5 19v-6M12 19V5M19 19v-9'), plan:icon('M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01'),
+  video:icon('M8 5.5v13l10.5-6.5z'), notiz:icon('m4.5 19.5 1-4L16 5l3 3L8.5 18.5z'), saetze:icon('m4 7.5 2 2L9.5 5.5M4 16.5l2 2 3.5-4M13.5 7.5H20M13.5 16.5H20'), spaeter:icon('M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4.25l2.75 1.75')
 };
-/* Antippen kann man, was auf einer grauen Fläche liegt. Was zusammengehört, teilt sich eine Fläche, damit nicht alles voller Kästchen ist. */
 const taste = (attrs, text, cls = '') => `<button class="taste${cls}" ${attrs}>${text}</button>`;
-const paar = (...teile) => `<div class="paar">${teile.filter(Boolean).join('')}</div>`;
-const wort = (attrs, text, cls = '') => `<button${cls && ` class="${cls}"`} ${attrs}>${text}</button>`;
+/* data-t: Lädt sich der Hauptknopf in der Pause auf, liegt derselbe Text schwarz auf dem hellen Teil. */
+const haupt = (attrs, text) => `<button class="primary" data-t="${text}" ${attrs}>${text}</button>`;
+const fuss = (...teile) => `<div class="fuss">${teile.filter(Boolean).join('')}</div>`;
 function tabs() {
-  const t = (v, label) => `<button data-a="tab" data-v="${v}"${view === v ? ' aria-current="page"' : ''}>${label}</button>`;
-  return `<nav class="tabs" aria-label="Bereiche"><div>${t('home', 'Training')}${t('stats', 'Übersicht')}${t('plan', 'Plan')}</div></nav>`;
+  const t = (v, label, sign) => `<button data-a="tab" data-v="${v}"${view === v ? ' aria-current="page"' : ''}>${sign}${label}</button>`;
+  return `<nav class="tabs" aria-label="Bereiche">${t('home', 'Training', ICON.training)}${t('stats', 'Übersicht', ICON.verlauf)}${t('plan', 'Plan', ICON.plan)}</nav>`;
 }
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const setTotal = s => s.ex.reduce((n, e) => n + e.sets.length, 0);
@@ -25,28 +26,29 @@ const weightText = sets => [...new Set(sets.map(s => s.w))].map(kg).join(' / ') 
 const head = title => `<header class="top"><h1>${title}</h1>${syncTag(false)}</header>`;
 
 function vHome() {
-  const week = thisWeek(), a = S.active.v, turn = ROT[planPos()];
-  const type = a ? a.type : (pick || turn);
+  const week = thisWeek(), a = S.active.v, type = a ? a.type : (pick || ROT[planPos()]);
   let p = planPos(), days = '';
   for (let i = 0; i < 5; i++) {
     const s = week[i], next = i === week.length, planned = s ? null : ROT[p++ % 5];
     const t = s ? s.type : next && a ? a.type : planned;
-    days += `<i role="img" class="${t}${s ? ' done' : ''}" aria-label="${DAY[t]} ${s ? 'erledigt' : 'offen'}"></i>`;
+    days += `<i role="img" class="${t}${s ? ' an' : ''}" aria-label="${DAY[t]} ${s ? 'erledigt' : 'offen'}"></i>`;
   }
-  /* Wechselt die Wahl, wird die neue Taste weich farbig. */
-  const before = $('.tag[aria-pressed="true"]'), fresh = before && before.dataset.v !== type;
   const choice = a
-    ? `<div class="tage"><button class="tag an ${a.type}" data-a="resume"><b>${DAY[a.type]}</b>${figur(a.type)}</button></div>
-       <p class="small">${doneSets(a)} von ${allSets(a)} Sätzen gemacht${ymd(new Date(a.start)) === ymd(new Date(Date.now())) ? '' : ', seit ' + fmtDate(a.start)}</p>
-       ${paar(wort('data-a="save-open"', 'Speichern'), wort('data-a="discard"', 'Verwerfen'))}`
-    : `<div class="tage" role="group" aria-label="Training wählen">${['upper', 'lower'].map(t => `<button class="tag ${t}${fresh && t === type ? ' neu' : ''}" data-a="pick" data-v="${t}" aria-pressed="${t === type}"><b>${DAY[t]}</b>${figur(t)}</button>`).join('')}</div>`;
+    ? `<div class="laeuft"><h2>${DAY[a.type]} läuft</h2><p class="small">${doneSets(a)} von ${allSets(a)} Sätzen gemacht${ymd(new Date(a.start)) === ymd(new Date(Date.now())) ? '' : ', seit ' + fmtDate(a.start)}</p></div>`
+    : `<div class="tage" role="group" aria-label="Training wählen">${['upper', 'lower'].map(t => `<button class="tag ${t}" data-a="pick" data-v="${t}" aria-pressed="${t === type}"><b>${DAY[t]}</b><small>${PLAN[t].length} Übungen</small></button>`).join('')}</div>`;
+  /* Was drankommt: Name, ein Strich pro Satz, Gewicht. Läuft das Training, füllen sich die Striche. */
+  const rows = PLAN[type].map(id => {
+    const c = S.ex[id], sets = a && a.data[id] ? a.data[id].sets : [];
+    return `<li><span>${DEF[id].n}</span>${striche(sets, c.sets)}<span class="vh">${sets.length ? `${sets.length} von ${c.sets} Sätzen gemacht` : many(c.sets, 'Satz', 'Sätze')}</span><b>${c.w == null ? 'offen' : kg(c.w) + ' kg'}</b></li>`;
+  }).join('');
   return head('Satz für Satz') + `<main id="main" data-view="home">
     <div class="woche"><div class="striche">${days}</div><p class="small">${week.length} von 5 diese Woche</p></div>
     ${choice}
+    <ul class="heute" style="--n:${PLAN[type].length}" aria-label="Übungen">${rows}</ul>
   </main>
   <div class="dock">${a
-    ? `${restOn(a) ? '<p id="restHome"></p>' : ''}<button class="primary" data-a="resume">Weitermachen</button>`
-    : `<button class="primary" data-a="start" data-v="${type}"${waiting ? ' disabled' : ''}>${waiting ? 'Lade deine Daten…' : DAY[type] + ' starten'}</button>`}
+    ? `${restOn(a) ? '<p id="restHome"></p>' : ''}${haupt('data-a="resume"', 'Weitermachen')}${fuss(taste('data-a="save-open"', 'Speichern'), taste('data-a="discard"', 'Verwerfen'))}`
+    : haupt(`data-a="start" data-v="${type}"${waiting ? ' disabled' : ''}`, waiting ? 'Lade deine Daten…' : DAY[type] + ' starten')}
   </div>` + tabs();
 }
 
@@ -67,12 +69,20 @@ function stepper(id, text, step, unit) {
     ${button(-1, ICON.minus, 'weniger')}${button(1, ICON.plus, 'mehr')}</div>`;
 }
 
-/* Oben im Training: die Namen aller Übungen auf einer Fläche, die aktuelle farbig, fertige mit Haken. Antippen wechselt die Übung.
-   Striche hat hier nur, was angefangen ist und noch wartet. */
+/* Oben im Training: alle Übungen in festen Spalten, darunter ein Strich pro Satz. Antippen wechselt die Übung. */
 const board = a => order(a).map((id, i) => {
-  const sets = a.data[id] ? a.data[id].sets : [], n = S.ex[id].sets, done = isDone(a, id), now = i === a.cur;
-  return `<button class="chip${done ? ' fertig' : ''}" data-a="jump" data-v="${i}"${now ? ' aria-current="step"' : ''}><span>${DEF[id].s}</span>${sets.length && !done && !now ? striche(sets, n) : ''}<span class="vh">${sets.length} von ${n} Sätzen</span></button>`;
+  const sets = a.data[id] ? a.data[id].sets : [], n = S.ex[id].sets;
+  return `<button class="chip" data-a="jump" data-v="${i}"${i === a.cur ? ' aria-current="step"' : ''}><span>${DEF[id].s}</span>${striche(sets, n)}<span class="vh">${sets.length} von ${n} Sätzen</span></button>`;
 }).join('');
+
+/* Dieselben Striche für die aktuelle Übung, gross: unter gemachten Sätzen stehen die Wiederholungen. Ab sechs Sätzen reicht der Platz nur noch für die Zahl. */
+const saetze = (sets, c, fresh) => {
+  const n = Math.max(c.sets, sets.length), kurz = n > 5;
+  return `<ol class="saetze">${Array.from({length:n}, (_, k) => {
+    const s = sets[k], text = !s ? (kurz ? '' : 'Satz ' + (k + 1)) : s.r == null ? ICON.nein + '<span class="vh">nicht geschafft</span>' : kurz ? s.r : s.r + ' Wdh.';
+    return `<li${s || k === sets.length ? ` class="${s ? 'getan' : 'jetzt'}"` : ''}>${strich(s, fresh && k === sets.length - 1)}<span>${text}</span></li>`;
+  }).join('')}</ol>`;
+};
 
 function vTrain() {
   const a = S.active.v, o = order(a), id = o[a.cur], c = S.ex[id], def = DEF[id], sets = a.data[id] ? a.data[id].sets : [];
@@ -87,41 +97,38 @@ function vTrain() {
   }
   if (c.w != null && jumpAt(c) > topReps(c)) hint += `<p class="small">Der Sprung auf ${kg(c.w + c.step)} kg ist gross: Das Gewicht geht erst ab ${jumpAt(c)} Wiederholungen hoch.</p>`;
 
-  /* Der Vorschlag steht an der Stelle der Satzzeile. In der Pause steht dort, was danach kommt. */
+  /* Der Vorschlag steht an der Stelle der Satzstriche, bis er beantwortet ist. */
   const deload = c.deload != null && c.deload < c.w && !done ? `<div class="alert o"><p>${c.fails}× nicht geschafft. <b>Lieber ${kg(c.deload)} kg nehmen?</b></p>
     ${taste(`data-a="deload-yes" data-v="${id}"`, 'Ja')}${taste(`data-a="deload-no" data-v="${id}"`, 'Nein')}</div>` : '';
 
-  /* Klassen: p nur in der Pause, o nur ausserhalb. */
-  const time = resting ? '<span id="restTime" role="timer"></span>' : '';
-  const main = (attrs, text) => `<button class="primary" ${attrs}>${text}</button>`;
-  /* Rechts steht immer „Rückgängig“, sobald es etwas zurückzunehmen gibt. So tauscht nie ein Knopf den Platz. */
-  const foot = left => paar(resting && wort('data-a="rest-skip"', 'Pause beenden', 'p'), left, a.acts.length && wort('data-a="undo"', 'Rückgängig'));
+  /* Klassen: p nur in der Pause, o nur ausserhalb.
+     Rechts steht immer „Rückgängig“, sobald es etwas zurückzunehmen gibt. So tauscht nie ein Knopf den Platz. */
+  const foot = left => fuss(resting && taste('data-a="rest-skip"', 'Pause beenden', ' p'), left, a.acts.length && taste('data-a="undo"', 'Rückgängig'));
   let pult;
   if (!done && c.w == null) {
-    pult = `<p class="frage">Dein Startgewicht${resting ? `<span class="p">Pause ${time}</span>` : ''}</p>
-      <p class="small">Ziel sind ${c.sets} × ${c.reps}. Nimm so viel, dass nach jedem Satz noch 2 bis 3 Wiederholungen möglich wären.</p>`
-      + stepper('startW', drafts[id] || '', c.step, 'kg') + main(`data-a="start-weight" data-v="${id}"`, 'Gewicht speichern') + foot();
+    pult = `<div class="eingabe"><p class="frage">Dein Startgewicht${resting ? '<span class="p">Pause <span id="restTime" role="timer"></span></span>' : ''}</p>
+      <p class="small">Ziel sind ${c.sets} × ${c.reps}. Nimm so viel, dass nach jedem Satz noch 2 bis 3 Wiederholungen möglich wären.</p>
+      ${stepper('startW', drafts[id] || '', c.step, 'kg')}</div>${haupt(`data-a="start-weight" data-v="${id}"`, 'Gewicht speichern')}${foot()}`;
   } else {
-    const digits = w.replace(',', '').length + (w.includes(',') ? .5 : 0);
-    const text = open === -1 ? 'Alle Sätze gemacht' : done ? `Alle ${c.sets} Sätze gemacht` : `Satz ${sets.length + 1} von ${c.sets}`;
-    /* Eine Zeile: welcher Satz dran ist. In der Pause steht dort, was danach kommt. */
-    const info = `<div class="info"><span class="o">${text}</span>${resting ? `<span class="p">${done ? text : `Danach <b class="nb">${w} kg × ${reps}</b>`}</span>` : ''}${striche(sets, c.sets, fresh === id)}</div>`;
-    const unit = (n, name) => `<b>${n}</b><small>${name}</small>`;
-    /* Ist die Übung fertig, sind es nur noch Zahlen und keine Tasten mehr. */
-    const values = done ? `<div class="werte o fertig"><div class="wert" style="--z:${digits}">${unit(w, 'kg')}</div><div class="wert" style="--z:2.4">${unit(reps, 'Wdh.')}</div></div>`
-      : `<div class="werte o">
-        <button class="wert" style="--z:${digits}" data-a="weight" data-v="${id}" aria-label="Gewicht ${w} kg ändern">${unit(w, 'kg')}</button>
-        <div class="wert drei-teile">${wort('data-a="reps" data-v="-1" aria-label="Eine Wiederholung weniger"', ICON.minus)}<span aria-live="polite">${unit(reps, 'Wdh.')}</span>${wort('data-a="reps" data-v="1" aria-label="Eine Wiederholung mehr"', ICON.plus)}</div></div>`;
-    const clock = resting ? `<div class="uhr p">${wort('data-a="rest" data-v="-15" aria-label="15 Sekunden kürzer"', '−15')}<b class="zeit">${time}</b>${wort('data-a="rest" data-v="15" aria-label="15 Sekunden länger"', '+15')}</div>` : '';
-    pult = deload + info + values + clock + (open === -1 ? main('data-a="finish"', 'Training speichern') + foot()
-      : done ? main(`data-a="jump" data-v="${open}"`, `Weiter: ${DEF[o[open]].s}`) + foot(!missed(a.data[id]) && wort('data-a="mark-fail"', a.data[id].failed ? 'Doch geschafft' : 'Doch nicht geschafft', 'o'))
-      : main('data-a="done"', 'Satz gemacht') + foot(wort('data-a="fail"', 'Nicht geschafft', 'o')));
+    const text = open === -1 ? 'Alle Sätze gemacht' : c.sets === 1 ? 'Satz gemacht' : `Alle ${c.sets} Sätze gemacht`;
+    /* Die Anzeige: oben gross die Zahl, darunter die Tasten, mit denen man sie ändert. */
+    const zahl = (n, name, attrs = '') => `<span class="zahl"${attrs}><b>${n}</b><small>${name}</small></span>`;
+    /* Beide Zahlen sind gleich gross, so gross, dass auch die längere passt. */
+    const stellen = Math.max(...[w, String(reps)].map(t => t.replace(',', '').length + (t.includes(',') ? .4 : 0)));
+    const werte = done ? `<div class="anzeige o"><div class="feld"><span class="zahl fertig">${ICON.haken}<small>${text}</small></span></div></div>`
+      : `<div class="anzeige o" style="--z:${stellen}"><button class="feld" data-a="weight" data-v="${id}" aria-label="Gewicht ${w} kg ändern">${zahl(w, 'kg')}<span class="reihe"><span>Ändern</span></span></button>
+        <div class="feld">${zahl(reps, 'Wdh.', ' aria-live="polite"')}<span class="reihe"><button data-a="reps" data-v="-1" aria-label="Eine Wiederholung weniger">${ICON.minus}</button><button data-a="reps" data-v="1" aria-label="Eine Wiederholung mehr">${ICON.plus}</button></span></div></div>`;
+    const uhr = resting ? `<div class="anzeige p"><div class="feld"><span class="zahl zeit"><b id="restTime" role="timer"></b><small>${done ? text : `Danach ${w} kg × ${reps}`}</small></span>
+        <span class="reihe"><button data-a="rest" data-v="-15" aria-label="15 Sekunden kürzer">−15 s</button><button data-a="rest" data-v="15" aria-label="15 Sekunden länger">+15 s</button></span></div></div>` : '';
+    pult = deload + saetze(sets, c, fresh === id) + werte + uhr + (open === -1 ? haupt('data-a="finish"', 'Training speichern') + foot()
+      : done ? haupt(`data-a="jump" data-v="${open}"`, `Weiter: ${DEF[o[open]].s}`) + foot(!missed(a.data[id]) && taste('data-a="mark-fail"', a.data[id].failed ? 'Doch geschafft' : 'Doch nicht geschafft', ' o'))
+      : haupt('data-a="done"', 'Satz gemacht') + foot(taste('data-a="fail"', 'Nicht geschafft', ' o')));
   }
-  return `<header class="top drei">${taste('data-a="tab" data-v="home" aria-label="Zur Startseite"', ICON.back, ' rund')}
-      <h1 class="vh">${DAY[a.type]}</h1>${syncTag(true)}${taste('data-a="end"', 'Beenden')}</header>
+  return `<header class="top drei">${taste('data-a="tab" data-v="home" aria-label="Zur Startseite"', ICON.back, ' klein eckig')}
+      <div class="mitte"><h1>${DAY[a.type]}</h1>${syncTag(true)}</div>${taste('data-a="end"', 'Beenden', ' klein')}</header>
     <nav class="leiste" aria-label="Übungen">${board(a)}</nav>
     <main id="main" data-view="train" data-uebung="${id}">
-      <div class="kopf"><h2 class="exname" style="--n:${def.n.length}">${def.n}</h2>${taste('data-a="mehr" aria-label="Video, Notiz und mehr"', ICON.mehr, ' rund')}</div>
+      <div class="kopf"><h2 class="exname" style="--n:${def.n.length}">${def.n}</h2>${taste('data-a="mehr" aria-label="Video, Notiz und mehr"', ICON.mehr, ' klein eckig')}</div>
       <div class="notizen">${memo ? `<p class="memo">${esc(memo)}</p>` : ''}${def.note ? `<p class="small">${def.note}</p>` : ''}${hint}</div>
     </main>
     <div class="dock pult"${resting ? ' id="rest"' : ''}>${pult}</div>`;
@@ -142,7 +149,8 @@ function vSummary() {
   /* Alle Sätze geschafft: Dann lässt sich die Wertung hier umstellen. */
   const passed = id => { const d = u && u.ex[id] && u.active.data[id]; return !!d && outcome(Object.assign({}, d, {failed:false}), u.ex[id]) === 'success'; };
   return head(`${DAY[rec.type]} gespeichert`) + `<main id="main" data-view="summary">
-      <div class="fazit"><p class="satzzahl">${setTotal(rec)}</p><p>${setTotal(rec) === 1 ? 'Satz' : 'Sätze'} in ${many(minutes(rec), 'Minute', 'Minuten')}</p>${figur(rec.type)}</div>
+      <div class="fazit"><p class="satzzahl">${setTotal(rec)}</p><p>${setTotal(rec) === 1 ? 'Satz' : 'Sätze'} in ${many(minutes(rec), 'Minute', 'Minuten')}</p>
+        <div class="spur" aria-hidden="true">${rec.ex.map(e => `<span style="--n:${e.sets.length}">${e.sets.map(s => strich(s)).join('')}</span>`).join('')}</div></div>
       <div><h3>Beim nächsten Mal</h3>${rec.ex.some(e => passed(e.id)) ? '<p class="small">Falsch gewertet? Tippe auf die Übung.</p>' : ''}</div>
       <div class="gruppe">${rec.ex.map(e => {
         const [cls, text, next] = resultText(e), key = 'r' + rec.id + e.id;
@@ -152,7 +160,7 @@ function vSummary() {
           <div class="innen">${taste(`data-a="fail-after" data-v="${esc(e.id)}"`, e.res === 'fail' ? 'Doch geschafft' : 'Nicht geschafft, Gewicht soll bleiben', ' mini')}</div></details>`;
       }).join('')}</div>
     </main>
-    <div class="dock"><button class="primary" data-a="summary-ok">Fertig</button>
+    <div class="dock">${haupt('data-a="summary-ok"', 'Fertig')}
       ${u ? taste('data-a="reopen"', 'Vertippt? Zurück ins Training') : ''}</div>`;
 }
 
@@ -164,24 +172,24 @@ function points(id) {
   }
   return out;
 }
-const W = 350, H = 140, PL = 40, PR = 8, PT = 12, PB = 26;
+const W = 350, H = 140, PL = 40, PT = 12, PB = 26;
 let plot = [];
 function chart(pts) {
   const all = pts.map(p => p.w), lo = Math.min(...all), hi = Math.max(...all), t0 = pts[0].t, t1 = pts[pts.length - 1].t;
-  const x = t => t1 === t0 ? (PL + W - PR) / 2 : PL + 6 + (t - t0) / (t1 - t0) * (W - PL - PR - 12);
+  const x = t => t1 === t0 ? (PL + W) / 2 : PL + 6 + (t - t0) / (t1 - t0) * (W - PL - 12);
   const y = w => hi === lo ? (PT + H - PB) / 2 : PT + (hi - w) / (hi - lo) * (H - PT - PB - 14);
   plot = pts.map(p => ({x:x(p.t), y:y(p.w), p}));
-  const guides = [...new Set([hi, lo])].map(v => `<line x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linie)" stroke-width="1"/><text x="0" y="${y(v) + 4}">${kg(v)}</text>`).join('');
+  const guides = [...new Set([hi, lo])].map(v => `<line x1="${PL}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--linie)" stroke-width="1"/><text x="0" y="${y(v) + 4}">${kg(v)}</text>`).join('');
   const short = t => new Date(t).toLocaleDateString('de-DE', {day:'2-digit', month:'2-digit'});
   const dates = t1 === t0 ? `<text x="${x(t0)}" y="${H - 5}" text-anchor="middle">${short(t0)}</text>`
-    : `<text x="${PL}" y="${H - 5}">${short(t0)}</text><text x="${W - PR}" y="${H - 5}" text-anchor="end">${short(t1)}</text>`;
+    : `<text x="${PL}" y="${H - 5}">${short(t0)}</text><text x="${W}" y="${H - 5}" text-anchor="end">${short(t1)}</text>`;
   const last = plot[plot.length - 1], line = plot.map(q => q.x + ',' + q.y).join(' ');
   return `<svg class="chart" id="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gewichtsverlauf in kg">
-    <defs><linearGradient id="flaeche" x2="0" y2="1"><stop stop-color="var(--farbe)" stop-opacity=".5"/><stop offset="1" stop-color="var(--farbe)" stop-opacity="0"/></linearGradient></defs>${guides}${dates}
+    <defs><linearGradient id="flaeche" x2="0" y2="1"><stop stop-color="var(--farbe)" stop-opacity=".28"/><stop offset="1" stop-color="var(--farbe)" stop-opacity="0"/></linearGradient></defs>${guides}${dates}
     ${plot.length > 1 ? `<polygon points="${plot[0].x},${H - PB} ${line} ${last.x},${H - PB}" fill="url(#flaeche)"/>` : ''}
     <line id="cross" x1="${last.x}" x2="${last.x}" y1="${PT}" y2="${H - PB}" stroke="var(--ink-3)" stroke-width="1" visibility="hidden"/>
-    <polyline points="${line}" fill="none" stroke="var(--hell)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle id="focus" cx="${last.x}" cy="${last.y}" r="6" fill="#fff" stroke="#000" stroke-width="3"/></svg>`;
+    <polyline points="${line}" fill="none" stroke="var(--farbe)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle id="focus" cx="${last.x}" cy="${last.y}" r="6" fill="#fff" stroke="#000" stroke-width="4"/></svg>`;
 }
 function readPoint(e) {
   const svg = $('#chart');
@@ -218,7 +226,7 @@ function vStats() {
 /* Eine Zeile im Plan: Name und was beim nächsten Mal dran ist. */
 function planZeile(id) {
   const c = S.ex[id], fails = c.deload != null ? 3 : c.fails;
-  return `<span>${DEF[id].n}${fails ? `<span class="hin warn">${fails}× nicht geschafft</span>` : ''}</span><span class="num">${c.w == null ? 'offen' : `${kg(c.w)} kg × ${c.reps}`}</span>`;
+  return `<span>${DEF[id].n}<span class="unter">${striche([], c.sets)}<span class="vh">${many(c.sets, 'Satz', 'Sätze')}</span>${fails ? `<span class="hin warn">${fails}× nicht geschafft</span>` : ''}</span></span><span class="num">${c.w == null ? 'offen' : `${kg(c.w)} kg × ${c.reps}`}</span>`;
 }
 function vPlan() {
   const field = (id, f, label, val) => `<label>${label}<input id="f-${id}-${f}" data-f="${f}" data-id="${id}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${inputText(val)}"></label>`;
