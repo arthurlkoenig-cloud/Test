@@ -28,7 +28,7 @@
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 html,body{height:100%;margin:0}
 body{background:#000;color:var(--ink);font:400 16px/1.4 "Satz Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-stretch:100%;overscroll-behavior:none;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
-/* Im Training liegt oben das Licht des Tages. Beide Lichter sind immer da und blenden nur ein und aus. */
+/* Im Training liegt oben ein Schimmer in der Farbe des Tages. Beide Farben sind immer da und blenden nur ein und aus. */
 body::before,body::after{content:"";position:fixed;inset:0 0 auto;z-index:-1;height:min(300px,44vh);pointer-events:none;opacity:0;transition:opacity .5s ease;background:radial-gradient(112% 100% at 12% 0%,var(--l1),var(--l2) 44%,transparent 80%)}
 body::before{--l1:#2b61ec;--l2:rgba(20,47,146,.6)}
 body::after{--l1:#c04b12;--l2:rgba(116,40,10,.6)}
@@ -150,6 +150,7 @@ main[data-view="home"]{--aus:4px;gap:16px}
 .heute .striche i{height:5px;border-radius:2.5px}
 .heute b{font-weight:700;font-stretch:104%;text-align:right;white-space:nowrap}
 .heute small{font-size:13px;font-weight:500;color:rgba(255,255,255,.88)}
+.heute .offen{font-weight:500;font-stretch:100%;color:rgba(255,255,255,.88)}
 #restHome{margin:0;text-align:center;font-weight:500}
 .uhr i{display:inline-block;width:.655em;letter-spacing:0;text-align:center;font-style:normal}
 
@@ -180,6 +181,7 @@ ul.list li>div{flex:1;min-width:min-content}
 .mal,.num{text-align:right;text-wrap:balance}
 .mal{color:var(--ink-2)}
 .num{font-weight:600}
+.num.offen{font-weight:500;color:var(--ink-2)}
 summary .num,.fest .num{white-space:nowrap}
 .tafel .num{min-width:4.1em}
 .hin{display:block;font-size:14px;font-weight:400;line-height:1.25;color:var(--ink-2)}
@@ -247,9 +249,9 @@ main[data-view="train"]{--auf:14px;--aus:2px;flex:0 1 auto;gap:3px}
 .alert{display:flex;align-items:center;gap:8px}
 .alert p{flex:1;margin:0;font-size:15px;line-height:1.3;color:var(--ink-2);text-wrap:pretty}
 .alert p b{display:block;font-weight:600;color:var(--ink)}
-.eingabe{flex:1 0 auto;max-height:clamp(200px,37vh,320px);display:flex;flex-direction:column;gap:8px;padding:18px 16px 16px;border-radius:24px;background:var(--anzeige);box-shadow:var(--glanz)}
-.frage{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0;font-size:20px;font-weight:600;letter-spacing:-.012em;line-height:1.2;white-space:nowrap}
-.frage .p{font-size:16px;font-weight:500;letter-spacing:0}
+.eingabe{container-type:inline-size;flex:1 0 auto;max-height:clamp(200px,37vh,320px);display:flex;flex-direction:column;gap:8px;padding:18px 16px 16px;border-radius:24px;background:var(--anzeige);box-shadow:var(--glanz)}
+.frage{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0;font-size:min(20px,7cqw);font-weight:600;letter-spacing:-.012em;line-height:1.2;white-space:nowrap}
+.frage .p{font-size:min(16px,6cqw);font-weight:500;letter-spacing:0}
 .stepper{display:grid;grid-template-columns:minmax(0,1fr) 56px 56px;gap:8px}
 .eingabe .stepper{margin-top:auto;padding-top:4px}
 .stepper .taste{min-height:56px;padding:0}
@@ -371,7 +373,7 @@ textarea{padding:12px 14px;resize:vertical;overflow-wrap:anywhere}
   .schau{min-height:112px}
   .eingabe{padding:12px 14px}
 }
-@media (max-height:600px){.top,.drei{--hoch:46px}nav.tabs button{min-height:48px}.stapel{--kopf:48px;--zeile:25px}.stapel.eine{--kopf:70px}.karte>button b{font-size:30px}}
+@media (max-height:600px){.pult:has(.eingabe) .saetze{display:none}.top,.drei{--hoch:46px}nav.tabs button{min-height:48px}.stapel{--kopf:48px;--zeile:25px}.stapel.eine{--kopf:70px}.karte>button b{font-size:30px}}
 @media (max-height:550px){.woche .small{display:none}.woche .striche{margin:0}}
 /* Auf schmalen Handys werden die Namen schmaler, nicht kleiner. */
 @media (max-width:389px){.chart text{font-size:15px}.chip{font-stretch:88%}}

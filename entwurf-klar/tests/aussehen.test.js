@@ -151,6 +151,47 @@ test('unter den Strichen der aktuellen Übung steht, was gemacht ist und welcher
   assert.ok(light[2] > light[3] + 20 && new Set(light.slice(3)).size === 1, String(light));
 });
 
+/* Am Anfang fehlt noch fast jedes Gewicht. */
+test('wo noch kein Gewicht steht, drängt sich „offen“ nicht vor', async () => {
+  await open({storage: local(state({ex: {lat: {w: null}}}))});
+  const weight = sel => d.page.evaluate(sel => { const el = document.querySelector(sel); return [el.textContent.trim(), Number(getComputedStyle(el).fontWeight)]; }, sel);
+  const both = async (sel, row) => {
+    const [open, none] = await weight(row('Latzug')), [, some] = await weight(row('Schräg'));
+    assert.equal(open, 'offen'); assert.ok(none <= 500 && some >= 600, `${sel}: „offen“ ${none}, ein Gewicht ${some}`);
+  };
+  /* querySelector kennt kein :has-text, darum über die Stelle im Plan */
+  const nr = {Schräg: PLAN.upper.indexOf('incline') + 1, Latzug: PLAN.upper.indexOf('lat') + 1};
+  await both('Startseite', name => `.karte.upper li:nth-child(${nr[name]}) b`);
+  await d.act('tab', 'plan');
+  await both('Plan', name => `details[data-ex="${name === 'Latzug' ? 'lat' : 'incline'}"] .num`);
+});
+
+test('auch ohne Startgewicht stehen die Striche der Übung da, genau an derselben Stelle wie sonst', async () => {
+  for (const [width, height] of [[390, 760], [360, 640], [430, 860], [320, 640]]) {
+    await open({storage: local(state({ex: {lat: {w: null}}})), viewport: {width, height}});
+    await d.act('start');
+    const spot = () => d.page.evaluate(() => { const b = document.querySelector('.saetze'), r = b && b.getBoundingClientRect(); return r && r.height ? {n: b.children.length, top: Math.round(r.top), text: b.innerText.split('\n')} : null; });
+    const usual = await spot(); await d.jump('Latzug'); const without = await spot();
+    assert.deepEqual(without, usual, `${width} × ${height}`);
+    await d.close();
+  }
+  /* Ist es ganz eng oder die Tastatur offen, gehen Name und Feld vor. */
+  await open({storage: local(state({ex: {lat: {w: null}}})), viewport: {width: 320, height: 568}});
+  await d.act('start'); await d.jump('Latzug');
+  const m = await d.page.evaluate(() => { const main = document.querySelector('#main'), b = document.querySelector('.exname').getBoundingClientRect(); return {scroll: main.scrollHeight - main.clientHeight, free: b.bottom <= main.getBoundingClientRect().bottom}; });
+  assert.ok(m.scroll <= 1 && m.free, JSON.stringify(m));
+});
+
+test('neben „Dein Startgewicht“ passt die Restzeit auf jedem Handy in die Fläche', async () => {
+  await open({storage: local(state({ex: {lat: {w: null}}}))});
+  await d.act('start'); await d.sets(1); await d.jump('Latzug');
+  for (const [width, height] of SIZES) {
+    await d.page.setViewportSize({width, height});
+    const m = await d.page.evaluate(() => { const box = document.querySelector('.eingabe'), s = getComputedStyle(box), b = box.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(box.querySelector('.frage')); const t = r.getBoundingClientRect(); return {links: Math.round(t.left - b.left - parseFloat(s.paddingLeft)), rechts: Math.round(b.right - parseFloat(s.paddingRight) - t.right), zeilen: Math.round(box.querySelector('.frage').getBoundingClientRect().height / 24)}; });
+    assert.ok(m.links >= 0 && m.rechts >= 0 && m.zeilen === 1, `${width} × ${height}: ${JSON.stringify(m)}`);
+  }
+});
+
 test('eine Übung mit nur einem Satz steht auch sprachlich richtig da', async () => {
   await open({storage: local(state({ex: {incline: {sets: 1}}}))});
   await d.act('start'); await d.sets(1); await d.jump('Schrägbank');

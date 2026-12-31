@@ -43,7 +43,7 @@ const danachWeg = (lauf, el) => lauf.finished.then(() => el.remove(), () => el.r
 const eintreten = (teile, von) => teile.forEach((el, i) => el.animate([{opacity:0, translate:von}, {opacity:1, translate:'none'}], {duration:300, delay:70 + i * 18, easing:WEICH, fill:'backwards'}));
 
 /* Eine andere Übung und ein anderer Bereich kommen von rechts oder links, ein Training öffnet sich von unten.
-   Hier steht, was dabei neu hereinkommt. Alles andere bleibt stehen und klingt auch nicht aus (stil.css), sonst stünde es kurz doppelt da. */
+   Hier steht, was dabei neu hereinkommt. Alles andere bleibt stehen und klingt auch nicht aus (oben im Stil), sonst stünde es kurz doppelt da. */
 const TIEFE = {home:0, stats:0, plan:0, train:1, summary:2}, BEREICHE = ['home', 'stats', 'plan'];
 const NEU = {uebung:'#main, .pult>:is(.saetze, .alert, .eingabe), .anzeige.o .zahl', bereich:'.top h1, #main, .dock>*', tiefe:'.top, .leiste, #main, .dock>*, .tabs'};
 function richtung(von, nach) {

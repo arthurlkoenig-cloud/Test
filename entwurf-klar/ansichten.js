@@ -31,7 +31,7 @@ function heute(type) {
   const a = S.active.v;
   return `<ul class="heute" style="--n:${PLAN[type].length}" aria-label="Übungen">${PLAN[type].map(id => {
     const c = S.ex[id], sets = a && a.data[id] ? a.data[id].sets : [];
-    return `<li><span>${DEF[id].n}</span>${striche(sets, c.sets)}<span class="vh">${sets.length ? `${sets.length} von ${c.sets} Sätzen gemacht` : many(c.sets, 'Satz', 'Sätze')}</span><b>${c.w == null ? 'offen' : kg(c.w) + '<small> kg</small>'}</b></li>`;
+    return `<li><span>${DEF[id].n}</span>${striche(sets, c.sets)}<span class="vh">${sets.length ? `${sets.length} von ${c.sets} Sätzen gemacht` : many(c.sets, 'Satz', 'Sätze')}</span>${c.w == null ? '<b class="offen">offen</b>' : `<b>${kg(c.w)}<small> kg</small></b>`}</li>`;
   }).join('')}</ul>`;
 }
 /* Upper und Lower sind zwei Karten, die übereinanderliegen. Lower gleitet nach oben, wenn man es wählt, und wieder hinunter. */
@@ -111,7 +111,7 @@ function vTrain() {
   const foot = left => fuss(resting && taste('data-a="rest-skip"', 'Pause beenden', ' p'), left, a.acts.length && taste('data-a="undo"', 'Rückgängig'));
   let pult;
   if (!done && c.w == null) {
-    pult = `<div class="eingabe"><p class="frage">Dein Startgewicht${resting ? '<span class="p">Pause <span id="restTime" class="uhr" role="timer"></span></span>' : ''}</p>
+    pult = saetze(sets, c, id) + `<div class="eingabe"><p class="frage">Dein Startgewicht${resting ? '<span class="p">Pause <span id="restTime" class="uhr" role="timer"></span></span>' : ''}</p>
       <p class="small">Ziel sind ${c.sets} × ${c.reps}. Nimm so viel, dass nach jedem Satz noch 2 bis 3 Wiederholungen möglich wären.</p>
       ${stepper('startW', drafts[id] || '', c.step, 'kg')}</div>${haupt(`data-a="start-weight" data-v="${id}"`, 'Gewicht speichern')}${foot()}`;
   } else {
@@ -231,7 +231,7 @@ function vStats() {
 /* Eine Zeile im Plan: Name und was beim nächsten Mal dran ist. */
 function planZeile(id) {
   const c = S.ex[id], fails = c.deload != null ? 3 : c.fails;
-  return `<span>${DEF[id].n}<span class="unter">${striche([], c.sets)}<span class="vh">${many(c.sets, 'Satz', 'Sätze')}</span>${fails ? `<span class="hin warn">${fails}× nicht geschafft</span>` : ''}</span></span><span class="num">${c.w == null ? 'offen' : `${kg(c.w)} kg × ${c.reps}`}</span>`;
+  return `<span>${DEF[id].n}<span class="unter">${striche([], c.sets)}<span class="vh">${many(c.sets, 'Satz', 'Sätze')}</span>${fails ? `<span class="hin warn">${fails}× nicht geschafft</span>` : ''}</span></span>${c.w == null ? '<span class="num offen">offen</span>' : `<span class="num">${kg(c.w)} kg × ${c.reps}</span>`}`;
 }
 function vPlan() {
   const field = (id, f, label, val) => `<label>${label}<input id="f-${id}-${f}" data-f="${f}" data-id="${id}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${inputText(val)}"></label>`;
