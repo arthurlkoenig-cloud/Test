@@ -137,10 +137,12 @@ function shim({withCloud, brokenStorage, hot, downloads, noWake}) {
   window.__silentRemoval = () => {
     const set = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').set;
     const mute = e => e.stopImmediatePropagation();
-    Object.defineProperty(Element.prototype, 'innerHTML', {configurable: true, set(v) {
+    const stumm = f => function (...args) {
       window.addEventListener('change', mute, true);
-      try { set.call(this, v); } finally { window.removeEventListener('change', mute, true); }
-    }});
+      try { return f.apply(this, args); } finally { window.removeEventListener('change', mute, true); }
+    };
+    Object.defineProperty(Element.prototype, 'innerHTML', {configurable: true, set: stumm(set)});
+    Element.prototype.remove = stumm(Element.prototype.remove);
   };
   if (brokenStorage) Object.defineProperty(window, 'localStorage', {configurable: true, get() { throw new DOMException('denied', 'SecurityError'); }});
 }
@@ -171,9 +173,14 @@ class Device {
     await page.clock.install({time: this.now});
     await page.goto(ORIGIN, {waitUntil: 'domcontentloaded'});
     await page.clock.pauseAt(this.now + 1000);
+    await this.settle(page);
     return page;
   }
-  wait(ms, page = this.page) { return page.clock.runFor(ms); }
+  /* Die Uhr der App steht still, bis ein Test sie weiterdreht. Bewegungen laufen dagegen in echter Zeit: Sie springen hier ans Ende. */
+  async wait(ms, page = this.page) { await page.clock.runFor(ms); await this.settle(page); }
+  settle(page = this.page) {
+    return page.evaluate(async () => { for (let i = 0; i < 3; i++) { document.getAnimations().forEach(a => a.finish()); await null; await null; } });
+  }
   /* Tippen und danach die kurze Doppeltipp-Sperre abwarten. */
   async tap(sel, page = this.page) { await page.locator(sel).first().click(); await this.wait(700, page); }
   /* Die Einstellungen im Plan sind eingeklappt: Zuerst geht ihre Zeile auf. */

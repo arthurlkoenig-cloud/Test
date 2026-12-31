@@ -1,12 +1,12 @@
 'use strict';
 /* Das Aussehen hat vier Regeln.
-   Jeder Satz ist ein Strich, überall gleich: farbig heisst gemacht, rot nicht geschafft, grau noch offen.
-   Antippen kann man, was auf einer hellgrauen Taste liegt. Was nur zum Ablesen da ist, bleibt dunkler.
-   Alles steht in einer Flucht, und es kommen nur wenige Schriftgrössen vor.
-   Es bleibt ruhig und aufgeräumt: kein Schein, kein Flackern, und zu sehen ist nur, was man gerade braucht. */
+   Jeder Satz ist ein Strich, überall gleich gezeichnet: voll heisst gemacht, rot nicht geschafft, gedämpft noch offen.
+   Kräftige Farbe trägt pro Bildschirm eine Karte, die des Tages: Upper blau, Lower orange. Alles andere ist dunkel und nur leicht getönt.
+   Hell ist pro Bildschirm nur der Hauptknopf.
+   Nichts springt: Was sich ändert, gleitet. Das prüft bewegung.test.js. */
 const {test, after, afterEach} = require('node:test');
 const assert = require('node:assert/strict');
-const {Device, shutdown, state, local, session, months, PLAN, MONDAY} = require('./harness');
+const {Cloud, Device, shutdown, state, local, session, months, PLAN, MONDAY} = require('./harness');
 
 let d = null;
 const open = async o => (d = await Device.create(o));
@@ -58,7 +58,7 @@ async function everywhere(check) {
 
 /* Misst nach, was wirklich zu sehen ist: macht ein Bild der Seite und gibt es fn(px, arg) im Browser. px(x, y) ist die Farbe an dieser Stelle. */
 async function measure(fn, arg) {
-  await d.page.evaluate(() => document.getAnimations().forEach(x => x.finish()));
+  await d.settle();
   const shot = (await d.page.screenshot()).toString('base64');
   return d.page.evaluate(async ({shot, fn, arg}) => {
     const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + shot)).blob()), canvas = new OffscreenCanvas(image.width, image.height), g = canvas.getContext('2d');
@@ -79,7 +79,7 @@ test('jede Übung zeigt ihre Sätze als Striche: auf der Startseite, im Plan und
       const boxes = [...el.querySelectorAll('.striche i')].map(i => i.getBoundingClientRect());
       return boxes.filter((b, k) => b.width >= 3 && b.height >= 3 && (!k || b.left - boxes[k - 1].right >= 2)).length;
     }));
-    for (const type of ['lower', 'upper']) { await d.act('pick', type); assert.deepEqual(await count('.heute li'), sets(type), `${width}: Startseite, ${type}`); }
+    for (const type of ['lower', 'upper']) { await d.act('pick', type); assert.deepEqual(await count('.karte.ja .heute li'), sets(type), `${width}: Startseite, ${type}`); }
     await d.act('tab', 'plan'); assert.deepEqual(await count('.gruppe summary:has(.striche)'), [...sets('upper'), ...sets('lower')], `${width}: Plan`);
     await d.act('tab', 'home');
     for (const type of ['lower', 'upper']) { await d.act('pick', type); await d.act('start'); assert.deepEqual(await count('.chip'), sets(type), `${width}: Training, ${type}`); await d.discard(); }
@@ -88,23 +88,26 @@ test('jede Übung zeigt ihre Sätze als Striche: auf der Startseite, im Plan und
   d = null;
 });
 
-test('jeder gemachte Satz färbt seinen Strich: blau bei Upper, orange bei Lower und rot, wenn er nicht geschafft ist', async () => {
+test('jeder gemachte Satz füllt seinen Strich: blau bei Upper, orange bei Lower, weiss auf der Karte und rot, wenn er nicht geschafft ist', async () => {
+  /* Offene Striche sind gedämpft: auf Schwarz dunkel, auf der farbigen Karte durchscheinend. */
   const color = sel => measure((px, sel) => [...document.querySelectorAll(sel)].map(el => {
     const b = el.getBoundingClientRect(), [red, green, blue] = px((b.left + b.right) / 2, (b.top + b.bottom) / 2);
-    return Math.max(red, green, blue) - Math.min(red, green, blue) < 24 ? 'grau' : blue > red ? 'blau' : green > 130 ? 'orange' : 'rot';
+    if (Math.min(red, green, blue) > 200) return 'weiss';
+    if (red > 240 && Math.abs(green - blue) < 25) return 'rot';
+    return el.closest('.karte') || Math.max(red, green, blue) < 240 ? 'offen' : blue > red ? 'blau' : 'orange';
   }).join(' '), sel);
   for (const [type, on] of [['upper', 'blau'], ['lower', 'orange']]) {
     await open({storage: local(state())});
     await d.act('pick', type); await d.act('start');
     const both = async want => { for (const sel of ['.chip[aria-current] i', '.saetze i']) assert.equal(await color(sel), want, `${type}, ${sel}`); };
-    await both('grau grau grau');
-    await d.sets(1); await both(`${on} grau grau`);
-    await d.wait(181000); await d.act('fail'); await both(`${on} rot grau`);
+    await both('offen offen offen');
+    await d.sets(1); await both(`${on} offen offen`);
+    await d.wait(181000); await d.act('fail'); await both(`${on} rot offen`);
     /* Die Striche bleiben stehen, wenn die Übung wartet: oben im Training und auf der Startseite. */
     await d.later();
-    assert.equal(await color('.chip:first-child i'), `${on} rot grau`, `${type}: Übung wartet`);
-    await d.act('tab', 'home'); assert.equal(await color('.heute li:first-child i'), `${on} rot grau`, `${type}: Startseite`);
-    await d.act('resume'); await d.act('jump', 0); await d.act('undo'); await both(`${on} grau grau`);
+    assert.equal(await color('.chip:first-of-type i'), `${on} rot offen`, `${type}: Übung wartet`);
+    await d.act('tab', 'home'); assert.equal(await color('.heute li:first-child i'), 'weiss rot offen', `${type}: Startseite`);
+    await d.act('resume'); await d.act('jump', 0); await d.act('undo'); await both(`${on} offen offen`);
     await d.close();
   }
   d = null;
@@ -156,7 +159,7 @@ test('eine Übung mit nur einem Satz steht auch sprachlich richtig da', async ()
 });
 
 /* Prüft jeden Knopf, der gerade ganz im Bild ist, und scrollt zum ersten, der noch fehlt. */
-function lookAtButtons(px) {
+function lookAtButtons(px, where) {
   /* Farbabstand im OKLab-Raum. Die 0,05 sind das Raumlicht, das jeder Bildschirm spiegelt: Zwei fast schwarze Töne sieht man im Gym nicht auseinander. */
   const lab = c => {
     const [r, g, b] = c.map(v => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) + 0.05);
@@ -167,12 +170,12 @@ function lookAtButtons(px) {
   const root = document.querySelector('#layer .sheet') || document.querySelector('#app'), bad = [];
   let n = 0, missing = null;
   for (const el of root.querySelectorAll('button, a, summary, select, label.file, [data-a]')) {
-    if (el.looked || !el.checkVisibility()) continue;
+    if (el.looked === where || !el.checkVisibility({visibilityProperty: true})) continue;
     const b = el.getBoundingClientRect(), s = getComputedStyle(el), name = (el.innerText || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 40);
     const free = [[b.left + 14, b.top + 4], [b.right - 14, b.bottom - 4]].every(([p, q]) => { const hit = document.elementFromPoint(p, q); return hit && (el.contains(hit) || hit.contains(el)); });
     const main = el.closest('main'), edge = main && main.getBoundingClientRect();
     if (!free || edge && (b.top < edge.top + 22 && main.scrollTop > 0 || b.bottom > edge.bottom - 28 && main.scrollTop < main.scrollHeight - main.clientHeight - 1)) { missing = missing || el; continue; }
-    el.looked = true; n++;
+    el.looked = where; n++;
     /* Der Finger trifft auch noch ein paar Pixel daneben, wenn der Knopf dort unsichtbar weiterreicht. */
     const more = Math.max(0, -2 * parseFloat(getComputedStyle(el, '::after').top) || 0);
     if (b.height + more < 44 || b.width + more < 44) bad.push(`zu klein (${Math.round(b.width)} × ${Math.round(b.height)}): ${name}`);
@@ -181,7 +184,7 @@ function lookAtButtons(px) {
     if (el.matches('.chip')) { if (!el.querySelector('.striche i') || !el.innerText.trim()) bad.push('Übung ohne Striche oder Namen: ' + name); continue; }
     /* Was keine eigene Farbe hat, liegt mit anderem zusammen auf einer Fläche. Fenster und Listen sind so breit wie ihre Zeilen: Dort zählt links und rechts. */
     const plain = s.backgroundImage === 'none' && /, 0\)$/.test(s.backgroundColor);
-    const group = el.matches('.feld') ? el.querySelector('.reihe') : plain ? el.closest('.reihe, .seg, .gruppe') : el.matches('.sheet > .taste') ? el : null;
+    const group = el.matches('.feld') ? el.querySelector('.reihe') : plain ? el.closest('.reihe, .seg, .gruppe, .karte') : el.matches('.sheet > .taste') ? el : null;
     if (plain && !group) { bad.push('liegt auf keiner Fläche: ' + name); continue; }
     const row = (group || el).getBoundingClientRect(), f = group && group.matches('.reihe') ? group.closest('.anzeige').getBoundingClientRect() : row;
     const x = (f.left + f.right) / 2, y = group ? (Math.max(b.top, row.top) + Math.min(b.bottom, row.bottom)) / 2 : (f.top + f.bottom) / 2;
@@ -205,7 +208,7 @@ test('alles, was man antippen kann, liegt sichtbar auf einer Taste und ist gross
   await everywhere(async where => {
     const at = await d.page.evaluate(() => document.querySelector('#main').scrollTop);
     for (let round = 0; ; round++) {
-      const {bad, n, missing} = await measure(lookAtButtons);
+      const {bad, n, missing} = await measure(lookAtButtons, where);
       assert.deepEqual(bad, [], where);
       count += n;
       if (!missing) break;
@@ -216,7 +219,7 @@ test('alles, was man antippen kann, liegt sichtbar auf einer Taste und ist gross
   assert.ok(count > 150, `${count} Knöpfe geprüft`);
 });
 
-test('nichts anderes sieht aus wie ein Knopf: was nur zum Ablesen da ist, bleibt dunkler als jede Taste', async () => {
+test('nichts anderes sieht aus wie ein Knopf: was nur zum Ablesen da ist, bleibt dunkler als jede Taste oder ist die Karte des Tages', async () => {
   await open({storage: full()});
   await everywhere(async where => {
     const bad = await d.page.evaluate(() => {
@@ -225,10 +228,14 @@ test('nichts anderes sieht aus wie ein Knopf: was nur zum Ablesen da ist, bleibt
       const key = Math.max(...getComputedStyle(root).getPropertyValue('--taste').match(/\w\w/g).map(x => parseInt(x, 16)));
       for (const el of root.querySelectorAll('*')) {
         if (!el.checkVisibility() || el.closest('svg, button, a, summary, select, label.file, input, textarea')) continue;
+        /* Farbe tragen die beiden Karten und im Plan die Titel der beiden Tage. Daumen und Marke liegen unter Tasten und zeigen, welche gilt. */
+        if (el.matches('.karte, .gruppe > h3, .daumen, .marke')) continue;
         const s = getComputedStyle(el), b = el.getBoundingClientRect();
         if (b.width < 36 || b.height < 24 || el.matches('.reihe') && el.children.length === el.querySelectorAll('button').length) continue;
         if (light(s.backgroundColor) > key - 8 || s.backgroundImage !== 'none') out.push(el.tagName + '.' + el.className + ' ' + el.innerText.slice(0, 30));
       }
+      /* Ein Titel, den man nicht antippen kann, hat keinen Pfeil. */
+      for (const el of root.querySelectorAll('h1, h2, h3')) if (el.querySelector('svg')) out.push('Titel mit Pfeil: ' + el.innerText);
       return out;
     });
     assert.deepEqual(bad, [], where);
@@ -251,7 +258,12 @@ test('alles steht in einer Flucht: Titel, Striche, Anzeige und Knöpfe beginnen 
         }
         /* Die Namen oben sind Tasten: Ihre Fläche ragt hinaus, damit der Text in der Flucht steht. */
         const chip = document.querySelector('.chip'); if (chip && !sheet) { lefts.push(Math.round(chip.querySelector('span').getBoundingClientRect().left)); rights.push(Math.round(document.querySelectorAll('.chip')[3].querySelector('.striche').getBoundingClientRect().right)); }
-        for (const el of (sheet || document).querySelectorAll('.primary, .fuss, .anzeige, .saetze, .kopf, .heute, .tage, .woche, .gruppe, .stats, .wahlfeld')) { if (!el.checkVisibility() || el.closest('.anzeige .fuss')) continue; const b = el.getBoundingClientRect(); lefts.push(Math.round(b.left)); rights.push(Math.round(b.right)); }
+        for (const el of (sheet || document).querySelectorAll('.primary, .fuss, .anzeige, .saetze, .kopf, .stapel, .karte, .woche, .gruppe, .stats, .tabs')) { if (!el.checkVisibility() || el.closest('.anzeige .fuss')) continue; const b = el.getBoundingClientRect(); lefts.push(Math.round(b.left)); rights.push(Math.round(b.right)); }
+        /* Auf der Karte steht alles in ihrer eigenen Flucht: der Kopf genau über der Liste. */
+        for (const card of document.querySelectorAll('.stapel .karte')) {
+          const edges = [...card.querySelectorAll('button, .laeuft, .drin')].map(el => box(el).map(Math.round).join(' bis '));
+          if (new Set(edges).size > 1) out.push('Karte: ' + edges.join(', '));
+        }
         return {left: [...new Set(lefts)], right: [...new Set(rights)], off: out};
       });
       assert.deepEqual([left.length, right.length, off], [1, 1, []], `${width} × ${height}, ${where}: links ${left}, rechts ${right}`);
@@ -278,7 +290,7 @@ test('die Seite selbst lässt sich nie verschieben, und kein Text liegt über ei
         const texts = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), range = document.createRange();
         while (w.nextNode()) {
           const el = w.currentNode.parentElement;
-          if (!w.currentNode.data.trim() || !el.checkVisibility() || el.closest('.vh, svg, option') || getComputedStyle(el).clipPath === 'inset(50%)') continue;
+          if (!w.currentNode.data.trim() || !el.checkVisibility({visibilityProperty: true}) || el.closest('.vh, svg, option') || getComputedStyle(el).clipPath === 'inset(50%)') continue;
           if (parseFloat(getComputedStyle(el).fontSize) < 13) out.push('kleiner als 13 Pixel: ' + w.currentNode.data.trim());
           range.selectNodeContents(w.currentNode);
           for (const b of range.getClientRects()) if (b.width > 1) texts.push({t: w.currentNode.data.trim().slice(0, 30), part: el.closest('main, .dock, .top, .tabs, .leiste, .sheet'), l: b.left, r: b.right, o: b.top + b.height * 0.2, u: b.bottom - b.height * 0.2});
@@ -367,59 +379,70 @@ test('auf dem iPhone bleiben alle Knöpfe und Titel frei von Notch und Home-Balk
   });
 });
 
-test('quer gehalten sind im Training und beim laufenden Training alle Knöpfe zu sehen', async () => {
-  for (const [width, height] of [[844, 390], [667, 375]]) {
+test('quer gehalten sind auf der Startseite und im Training alle Knöpfe zu sehen', async () => {
+  for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) {
     await open({storage: full(), viewport: {width, height}});
-    const lost = async where => assert.deepEqual(await d.page.evaluate(() => [...document.querySelectorAll('.dock button, .chip, .top button')].filter(el => {
+    const lost = async where => assert.deepEqual(await d.page.evaluate(() => [...document.querySelectorAll('main[data-view="home"] button, .dock button, .chip, .top button, .tabs button')].filter(el => {
       const b = el.getBoundingClientRect();
-      return b.width && (b.top < 0 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth || !el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)));
-    }).map(el => el.innerText)), [], `${width} × ${height}: ${where}`);
-    const click = sel => d.page.evaluate(s => document.querySelector(s).click(), sel);
-    await click('[data-a="start"]'); await d.wait(4000); await lost('Vorschlag');
-    await click('[data-a="deload-no"]'); await d.wait(700); await lost('bereit');
-    await click('.primary[data-a="done"]'); await d.wait(700); await lost('Pause');
+      return el.checkVisibility({visibilityProperty: true}) && (b.top < 0 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth || !el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)));
+    }).map(el => el.innerText || el.getAttribute('aria-label'))), [], `${width} × ${height}: ${where}`);
+    await lost('Start'); await d.act('pick', 'lower'); await lost('Start, Lower gewählt'); await d.act('pick', 'upper');
+    await d.act('start'); await d.wait(4000); await lost('Vorschlag');
+    await d.act('deload-no'); await lost('bereit');
+    await d.act('done'); await lost('Pause');
     await d.wait(151000); await lost('Pause vorbei');
     await d.jump('Latzug'); await lost('Startgewicht');
-    await d.act('tab', 'home');
-    const under = await d.page.evaluate(() => { const edge = document.querySelector('.dock').getBoundingClientRect().top; return [...document.querySelectorAll('main button')].filter(el => el.getBoundingClientRect().bottom > edge).map(el => el.innerText); });
-    assert.deepEqual(under, [], `${width} × ${height}: Start mit laufendem Training`);
+    await d.act('tab', 'home'); await lost('Start mit laufendem Training');
     await d.close();
   }
   d = null;
 });
 
-test('Upper und Lower sind auf jeder Bildschirmgrösse zwei gleich grosse Tasten mit ganzem Namen, und man sieht, welche gewählt ist', async () => {
-  const sizes = [[320, 480], [320, 568], [360, 640], [360, 740], [375, 667], [390, 664], [390, 712], [390, 760], [412, 820], [430, 860], [768, 1000], [667, 375], [844, 390]];
+/* „das designt allgemein vom ersten screen wirkt sehr bland“ hiess es über den ersten Entwurf. Seither tragen dort zwei Karten Farbe. */
+const SIZES = [[320, 568], [360, 560], [360, 640], [375, 540], [375, 667], [390, 664], [390, 712], [390, 760], [412, 820], [430, 860], [768, 1000], [568, 320], [667, 375], [844, 390]];
+test('Upper und Lower sind auf jeder Bildschirmgrösse zwei farbige Karten: Die gewählte liegt offen da, von der anderen sieht man den ganzen Kopf', async () => {
   await open({storage: full()});
-  await d.page.evaluate(() => document.fonts.ready);
-  for (const [width, height] of sizes) {
+  for (const [width, height] of SIZES) {
     await d.page.setViewportSize({width, height});
     for (const type of ['lower', 'upper']) {
-      await d.page.evaluate(t => document.querySelector(`.tag[data-v="${t}"]`).click(), type);
-      const list = await measure(px => [...document.querySelectorAll('.tag')].map(el => {
-        const b = el.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(el);
-        const words = [...range.getClientRects()].filter(q => q.width > 1), c = px(b.left + b.width * 0.7, b.top + 1);
-        return {size: `${Math.round(b.width)} × ${Math.round(b.height)}`, whole: b.top >= 0 && b.bottom <= document.querySelector('.dock').getBoundingClientRect().top, air: Math.round(Math.min(...words.flatMap(q => [q.left - b.left, b.right - q.right, q.top - b.top, b.bottom - q.bottom]))), ring: Math.max(...c) - Math.min(...c) > 90};
+      await d.act('pick', type);
+      const list = await measure(px => [...document.querySelectorAll('.karte')].map(el => {
+        const head = el.querySelector('button'), b = head.getBoundingClientRect(), name = head.querySelector('b'), range = document.createRange(); range.selectNodeContents(name);
+        const n = range.getBoundingClientRect(), hits = [[b.left + 30, b.top + 3], [n.left + 2, (n.top + n.bottom) / 2], [n.right - 2, (n.top + n.bottom) / 2], [b.right - 30, b.bottom - 3]].map(([x, y]) => head.contains(document.elementFromPoint(x, y)));
+        /* Wie kräftig die Farbe ist, links oben neben dem Rand gemessen. */
+        const c = px(b.left + 26, b.top + 5);
+        return {type: head.dataset.v, on: head.getAttribute('aria-pressed') === 'true', high: Math.round(b.height), free: hits.every(Boolean), size: Math.round(n.height), hue: c[2] > c[0] ? 'blau' : 'orange', strong: Math.max(...c) - Math.min(...c),
+          list: el.querySelector('.drin').checkVisibility({visibilityProperty: true})};
       }));
-      const [a, b] = list, on = type === 'upper' ? a : b, off = type === 'upper' ? b : a;
-      assert.ok(list.length === 2 && a.size === b.size && list.every(x => x.whole && x.air >= 6) && on.ring && !off.ring, `${width} × ${height}, ${type}: ${JSON.stringify(list)}`);
+      const where = `${width} × ${height}, ${type}: ${JSON.stringify(list)}`, on = list.find(x => x.on), off = list.find(x => !x.on);
+      assert.deepEqual(list.map(x => [x.type, x.hue]), [['upper', 'blau'], ['lower', 'orange']], where);
+      assert.ok(on.type === type && list.every(x => x.free) && on.list && !off.list, where);
+      assert.ok(off.high >= (height < 360 ? 36 : 43) && on.size > 1.3 * off.size && on.strong > 1.5 * off.strong, where);
     }
   }
 });
 
-test('die Startseite zeigt auf üblichen Handys alle Übungen des Tages, ohne dass man scrollen muss', async () => {
-  await open({storage: local(state())});
-  for (const [width, height] of [[360, 640], [375, 667], [390, 664], [390, 712], [412, 780], [430, 860]]) {
+test('die Startseite zeigt alle Übungen des Tages mit ganzem Namen, ohne dass man scrollen muss', async () => {
+  await open({storage: local(state({ex: {incline: {w: 102.5}, backext: {w: 102.5}, calf: {w: 187.5}}}))});
+  for (const [width, height] of SIZES) {
     await d.page.setViewportSize({width, height});
-    for (const type of ['lower', 'upper']) {
-      await d.act('pick', type);
+    const check = async (type, where) => {
       const m = await d.page.evaluate(() => {
-        const rows = [...document.querySelectorAll('.heute li')].map(el => el.getBoundingClientRect()), main = document.querySelector('#main');
-        const fade = parseFloat(getComputedStyle(document.querySelector('.dock'), '::before').height);
-        return {rows: rows.length, low: Math.round(Math.min(...rows.map(b => b.height))), frei: Math.round(document.querySelector('.dock').getBoundingClientRect().top - fade - rows.at(-1).bottom), scroll: main.scrollHeight - main.clientHeight};
+        const main = document.querySelector('#main'), rows = [...document.querySelectorAll('.karte.ja .heute li')], cut = [];
+        for (const el of rows) {
+          const b = el.getBoundingClientRect(), name = el.querySelector('span'), y = (b.top + b.bottom) / 2;
+          if (![b.left + 3, b.right - 3].every(x => el.contains(document.elementFromPoint(x, y)))) cut.push('verdeckt: ' + name.innerText);
+          /* Auf dem kleinsten Handy quer darf ein langer Name gekürzt sein, dort ist die Karte nur halb so breit. */
+          if (name.scrollWidth > name.clientWidth + 1 && innerWidth !== 568) cut.push('gekürzt: ' + name.innerText);
+        }
+        return {rows: rows.length, low: Math.round(Math.min(...rows.map(el => el.getBoundingClientRect().height))), scroll: main.scrollHeight - main.clientHeight, cut};
       });
-      assert.ok(m.rows === PLAN[type].length && m.frei >= 0 && m.scroll <= 0 && m.low >= 38, `${width} × ${height}, ${type}: ${JSON.stringify(m)}`);
-    }
+      const usual = height >= 640;
+      assert.ok(m.rows === PLAN[type].length && !m.cut.length && m.scroll <= 0 && m.low >= (usual ? 29 : height > 480 ? 21 : 17), `${width} × ${height}, ${where}: ${JSON.stringify(m)}`);
+    };
+    for (const type of ['lower', 'upper']) { await d.act('pick', type); await check(type, type); }
+    await d.act('start'); await d.act('tab', 'home'); await check('upper', 'Upper läuft');
+    await d.act('discard'); await d.tap('#layer .bad');
   }
 });
 
@@ -443,29 +466,31 @@ test('es bleibt aufgeräumt: auf jedem Bildschirm liegt nur wenig, in wenigen Sc
 });
 
 /* „Ein wenig zu flashy“ hiess es über den leuchtenden Entwurf. Damit es ruhig bleibt, steht das hier als Regel. */
-test('nichts ist grell: Farbe haben nur Striche, der gewählte Tag und Hinweise, und nirgends leuchtet etwas', async () => {
+test('nichts ist grell: Kräftige Farbe trägt höchstens eine Karte, sonst bleibt es dunkel, und nirgends leuchtet etwas', async () => {
   await open({storage: full()});
   await everywhere(async where => {
-    /* Anteil der Bildpunkte in kräftiger Farbe (OKLab, Buntheit über 0,1). Im leuchtenden Entwurf waren es im Training über 20 %. */
+    /* Anteil der Bildpunkte in kräftiger Farbe (OKLab, Buntheit über 0,1), ohne die Karte des Tages. Im leuchtenden Entwurf waren es im Training über 20 %. */
     const loud = await measure(px => {
+      const cards = [...document.querySelectorAll('.karte.ja')].filter(el => el.checkVisibility()).map(el => el.getBoundingClientRect());
       let n = 0, all = 0;
       for (let y = 0; y < innerHeight; y += 2) for (let x = 0; x < innerWidth; x += 2) {
+        all++;
+        if (cards.some(b => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom)) continue;
         const [r, g, b] = px(x, y).map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
         const [l, m, s] = [0.4122 * r + 0.5363 * g + 0.0514 * b, 0.2119 * r + 0.6807 * g + 0.1074 * b, 0.0883 * r + 0.2817 * g + 0.63 * b].map(Math.cbrt);
-        all++; if (0.2105 * l + 0.7936 * m > 0.35 && Math.hypot(1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s) > 0.1) n++;
+        if (0.2105 * l + 0.7936 * m > 0.35 && Math.hypot(1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s) > 0.1) n++;
       }
-      return 100 * n / all;
+      return {cards: cards.length, loud: 100 * n / all};
     });
-    assert.ok(loud < 1.5, `${where}: ${loud.toFixed(1)} % des Bildes sind farbig`);
+    assert.ok(loud.cards <= 1 && loud.loud < 11, `${where}: ${loud.cards} kräftige Karten, daneben sind ${loud.loud.toFixed(1)} % des Bildes farbig`);
     const glow = await d.page.evaluate(() => {
       const out = [];
       for (const el of document.querySelectorAll('body *')) for (const part of [null, '::before', '::after']) {
         const s = getComputedStyle(el, part);
         if (part && s.content === 'none') continue;
-        const outer = s.boxShadow.split(/,(?![^(]*\))/).some(x => x !== 'none' && !x.includes('inset'));
-        /* Ein Verlauf ist nur erlaubt, wo Gescrolltes unter einer Leiste ins Schwarze verschwindet. */
-        const fade = s.backgroundImage !== 'none' && !(part && el.matches('.top, .dock, nav.tabs') && /^linear-gradient\(rgba?\(0, 0, 0/.test(s.backgroundImage));
-        if (outer || fade || s.filter !== 'none' || s.textShadow !== 'none') out.push(`${el.tagName}.${el.className.baseVal || el.className}${part || ''}`);
+        /* Ein Schatten darf nur dunkel sein. */
+        const outer = s.boxShadow.split(/,(?![^(]*\))/).some(x => x !== 'none' && !x.includes('inset') && !/^\s*rgba?\(0, 0, 0/.test(x));
+        if (outer || s.filter !== 'none' || s.backdropFilter !== 'none' || s.textShadow !== 'none') out.push(`${el.tagName}.${el.className.baseVal || el.className}${part || ''}`);
       }
       return out;
     });
@@ -474,34 +499,76 @@ test('nichts ist grell: Farbe haben nur Striche, der gewählte Tag und Hinweise,
 });
 
 /* Misst jeden Text gegen das, was wirklich dahinter liegt: ein Bild ohne Text, dazu die Farbe der Schrift. Verlangt ist, was für Lesbarkeit üblich ist: 4,5 zu 1, bei grosser Schrift 3 zu 1. */
+async function contrast(where) {
+  await d.page.evaluate(() => { const s = document.createElement('style'); s.id = 'blank'; s.textContent = '*,*::placeholder,*::after{-webkit-text-fill-color:transparent!important}svg text{fill:transparent!important}'; document.head.append(s); });
+  const list = await measure(px => {
+    document.querySelector('#blank').remove();
+    const light = c => { const [r, g, b] = c.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const out = [], root = document.querySelector('#layer .sheet') || document.querySelector('#app'), walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const parts = [];
+    while (walk.nextNode()) {
+      const n = walk.currentNode, el = n.parentElement;
+      if (!n.data.trim() || el.closest('.vh, option, textarea, [disabled]')) continue;
+      const range = document.createRange(); range.selectNodeContents(n);
+      parts.push([el, n.data.trim(), [...range.getClientRects()]]);
+    }
+    /* Was in einem Feld steht, ist kein Textknoten: Dort zählt die Fläche des Felds. */
+    for (const el of root.querySelectorAll('select, input:not([type="file"])')) { const b = el.getBoundingClientRect(); parts.push([el, el.value || el.placeholder, [new DOMRect(b.left + 16, b.top, Math.min(120, b.width - 32), b.height)]]); }
+    for (const [el, text, rects] of parts) {
+      if (!el.checkVisibility({visibilityProperty: true})) continue;
+      const s = getComputedStyle(el), ink = (el.closest('svg') ? s.fill : s.color).match(/[\d.]+/g).map(Number), size = parseFloat(s.fontSize), big = size >= 24 || size >= 18.66 && Number(s.fontWeight) >= 600;
+      for (const b of rects) {
+        const y = (b.top + b.bottom) / 2, top = document.elementFromPoint((b.left + b.right) / 2, y);
+        if (b.width < 2 || !top || !(el.contains(top) || top.contains(el))) continue;
+        /* Auf den Karten ändert sich der Grund: Gemessen wird am Anfang, in der Mitte und am Ende des sichtbaren Texts, und es zählt die schwächste Stelle. */
+        const end = Math.min(b.right, el.getBoundingClientRect().right), ratio = Math.min(...[b.left + 1, (b.left + end) / 2, end - 1].map(x => {
+          const base = px(x, y), a = ink[3] ?? 1, [hi, lo] = [light(ink.slice(0, 3).map((v, k) => v * a + base[k] * (1 - a))), light(base)].sort((p, q) => q - p);
+          return (hi + 0.05) / (lo + 0.05);
+        }));
+        out.push({text: text.slice(0, 30), size, ok: ratio >= (big ? 3 : 4.5), ratio: ratio.toFixed(2)});
+      }
+    }
+    return out;
+  });
+  /* Unter dem hellen Teil des ladenden Knopfs liegt derselbe Text noch einmal schwarz. */
+  assert.deepEqual(list.filter(x => !(x.ok || where.includes('Pause') && /^(Satz gemacht|Weiter: |Gewicht speichern)/.test(x.text))).map(x => `${x.text}: ${x.ratio}, ${x.size}px`), [], where);
+  return list.length;
+}
+
 test('jeder Text hebt sich gut vom Grund ab', async () => {
   await open({storage: full(), viewport: {width: 390, height: 1700}});
   let count = 0;
-  await everywhere(async where => {
-    await d.page.evaluate(() => { const s = document.createElement('style'); s.id = 'blank'; s.textContent = '*,*::placeholder,*::after{-webkit-text-fill-color:transparent!important}svg text{fill:transparent!important}'; document.head.append(s); });
-    const list = await measure(px => {
-      document.querySelector('#blank').remove();
-      const light = c => { const [r, g, b] = c.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-      const out = [], root = document.querySelector('#layer .sheet') || document.querySelector('#app'), walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      while (walk.nextNode()) {
-        const n = walk.currentNode, el = n.parentElement;
-        if (!n.data.trim() || !el.checkVisibility() || el.closest('.vh, option, textarea, [disabled]')) continue;
-        const s = getComputedStyle(el), ink = (el.closest('svg') ? s.fill : s.color).match(/[\d.]+/g).map(Number), size = parseFloat(s.fontSize), big = size >= 24 || size >= 18.66 && Number(s.fontWeight) >= 600, range = document.createRange();
-        range.selectNodeContents(n);
-        for (const b of range.getClientRects()) {
-          const x = (b.left + b.right) / 2, y = (b.top + b.bottom) / 2, top = document.elementFromPoint(x, y);
-          if (b.width < 2 || !top || !(el.contains(top) || top.contains(el))) continue;
-          const [hi, lo] = [light(ink.slice(0, 3)), light(px(x, y))].sort((p, q) => q - p);
-          out.push({text: n.data.trim().slice(0, 30), size, ok: (hi + 0.05) / (lo + 0.05) >= (big ? 3 : 4.5), ratio: ((hi + 0.05) / (lo + 0.05)).toFixed(1)});
-        }
-      }
-      return out;
-    });
-    count += list.length;
-    /* Unter dem hellen Teil des ladenden Knopfs liegt derselbe Text noch einmal schwarz. */
-    assert.deepEqual(list.filter(x => !(x.ok || where.includes('Pause') && /^(Satz gemacht|Weiter: |Gewicht speichern)/.test(x.text))).map(x => `${x.text}: ${x.ratio}, ${x.size}px`), [], where);
-  });
+  await everywhere(async where => { count += await contrast(where); });
   assert.ok(count > 500, `${count} Texte gemessen`);
+});
+
+test('auf den farbigen Karten ist jeder Text gut zu lesen, auf kleinen und grossen Handys', async () => {
+  await open({storage: full()});
+  for (const [width, height] of [[320, 568], [360, 640], [390, 712], [430, 860], [768, 1000], [844, 390]]) {
+    await d.page.setViewportSize({width, height});
+    for (const type of ['upper', 'lower']) {
+      await d.act('tab', 'home'); await d.act('pick', type); await contrast(`${width} × ${height}, Start ${type}`);
+      await d.act('start'); await contrast(`${width} × ${height}, Training ${type}`);
+      await d.act('tab', 'home'); await contrast(`${width} × ${height}, ${type} läuft`); await d.act('discard'); await d.tap('#layer .bad');
+    }
+    await d.act('tab', 'stats');
+    for (const id of ['incline', 'legpress']) { await d.page.locator('#exsel').selectOption(id); await d.wait(100); await contrast(`${width} × ${height}, Übersicht ${id}`); }
+  }
+});
+
+test('klemmt das Speichern, steht das auch im Training gut lesbar da, ohne etwas zu verdecken', async () => {
+  for (const width of [390, 320]) for (const type of ['upper', 'lower']) {
+    const cloud = new Cloud({state: state()});
+    await open({cloud, viewport: {width, height: 712}});
+    await d.wait(1000); await d.act('pick', type); await d.act('start');
+    cloud.reject = 'quota_exceeded'; await d.sets(1); await d.wait(3000);
+    assert.match(await d.text('.mitte .sync'), /Cloud-Fehler/);
+    await contrast(`${width}, ${type}: Cloud-Fehler`);
+    const over = await d.page.evaluate(() => { const b = document.querySelector('.mitte .sync').getBoundingClientRect(); return [...document.querySelectorAll('.top button, .chip')].filter(el => { const q = el.getBoundingClientRect(); return q.left < b.right && b.left < q.right && q.top < b.bottom && b.top < q.bottom; }).map(el => el.innerText || el.getAttribute('aria-label')); });
+    assert.deepEqual(over, [], `${width}, ${type}`);
+    await d.close();
+  }
+  d = null;
 });
 
 test('nichts flackert: jede Bewegung geht nur in eine Richtung und dauert höchstens eine halbe Sekunde', async () => {
@@ -519,24 +586,29 @@ test('nichts flackert: jede Bewegung geht nur in eine Richtung und dauert höchs
   assert.deepEqual(long, []);
 });
 
-test('Gescrolltes verschwindet weich unter der Kopfzeile, ungescrollt verdeckt der Verlauf nichts', async () => {
+test('Gescrolltes blendet oben und unten weich aus, ungescrollt verdeckt der Verlauf nichts', async () => {
   for (const [width, height] of [[390, 712], [320, 568]]) {
     await open({storage: full(), viewport: {width, height}});
-    for (const v of ['home', 'stats', 'plan']) {
+    for (const v of ['stats', 'plan']) {
       await d.act('tab', v);
+      /* Oben und unten liegt der Verlauf im leeren Rand: Der Inhalt beginnt darunter und endet darüber. */
       const gap = await d.page.evaluate(() => {
-        const top = document.querySelector('.top'), fade = parseFloat(getComputedStyle(top, '::after').height);
-        return {fade, frei: document.querySelector('#main > *').getBoundingClientRect().top - top.getBoundingClientRect().bottom - fade};
+        const main = document.querySelector('#main'), box = main.getBoundingClientRect(), s = getComputedStyle(main), [auf, aus] = [s.getPropertyValue('--auf'), s.getPropertyValue('--aus')].map(parseFloat);
+        const top = Math.round(main.firstElementChild.getBoundingClientRect().top - box.top - auf);
+        main.scrollTop = main.scrollHeight;
+        const low = Math.round(box.bottom - aus - main.lastElementChild.getBoundingClientRect().bottom);
+        main.scrollTop = 0;
+        return {auf, aus, top, low, mask: (s.maskImage || s.webkitMaskImage).startsWith('linear-gradient')};
       });
-      assert.ok(gap.fade >= 8 && gap.frei >= 0, `${width} × ${height}, ${v}: ${JSON.stringify(gap)}`);
+      assert.ok(gap.mask && gap.auf >= 8 && gap.aus >= 12 && gap.top >= 0 && gap.low >= 0, `${width} × ${height}, ${v}: ${JSON.stringify(gap)}`);
       for (let y = 8; y <= 104; y += 16) {
         await d.page.evaluate(top => { document.querySelector('#main').scrollTop = top; }, y);
         const bright = await measure(px => {
-          const line = Math.ceil(document.querySelector('#main').getBoundingClientRect().top); let most = 0;
-          for (let x = 0; x < innerWidth; x++) most = Math.max(most, ...px(x, line));
+          const b = document.querySelector('#main').getBoundingClientRect(), most = [0, 0];
+          for (let x = 0; x < innerWidth; x++) [Math.ceil(b.top), Math.floor(b.bottom) - 1].forEach((line, k) => { most[k] = Math.max(most[k], ...px(x, line)); });
           return most;
         });
-        assert.ok(bright < 60, `${width} × ${height}, ${v}, ${y} px gescrollt: Helligkeit ${bright} an der Kante`);
+        assert.ok(Math.max(...bright) < 60, `${width} × ${height}, ${v}, ${y} px gescrollt: Helligkeit ${bright} an den Kanten`);
       }
     }
     await d.close();

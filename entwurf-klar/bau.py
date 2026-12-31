@@ -33,7 +33,11 @@ def bereich(von, bis, neu):
 # ---------- Die App im neuen Aussehen ----------
 bereich('<style>', '</style>', '<style>\n' + lies('stil.css'))
 bereich('/* In der Pause zeigt die grosse Zahl die Restzeit', 'function tick() {', lies('pause.js'))
-bereich('/* ---------- Lichter:', '/* ---------- Dialoge und Hinweise ---------- */', lies('ansichten.js'))
+bereich('/* ---------- Lichter:', '/* ---------- Dialoge und Hinweise ---------- */', lies('ansichten.js') + lies('bewegung.js'))
+tausch('<div id="app"></div>', '<div id="app" class="app"></div>')
+# Fenster gleiten auf und wieder zu, statt zu erscheinen und zu verschwinden
+tausch("function closeSheet() { $('#layer').innerHTML = '';", "function closeSheet() { fensterZu();")
+tausch("  $('#layer').innerHTML = `<div class=\"overlay\">", "  fensterZu();\n  $('#layer').innerHTML = `<div class=\"overlay\">")
 # In der Übersicht oben im Training sind alle Spalten gleich breit. Dort passt nur der kurze Name.
 tausch("s:'Schulterpresse'", "s:'Schulter'")
 # Hinter „⋯“ liegt mehr als in der App: auch die gemachten Sätze lassen sich von dort ändern
@@ -51,7 +55,7 @@ schreib('app.html')
 
 # ---------- Die Vorschau ----------
 tausch('<title>Satz für Satz</title>', '<title>Satz für Satz Vorschau 2</title>')
-t = re.sub(r'<meta name="claude:search" content="[^"]*">', '<meta name="claude:search" content="Klickbarer Entwurf für ein neues Aussehen einer Trainings-App fürs Handy, mit erfundenen Beispieldaten. Jeder Satz ist ein Strich: oben im Training stehen alle Übungen mit ihren Strichen, darunter gross Gewicht und Wiederholungen, in der Pause die Restzeit. Schwarz, klare Tasten, ein heller Hauptknopf. Upper ist blau, Lower orange. Auch: Gym-Log, Trainingstagebuch, Workout-Tracker, App-Design.">', t, count=1)
+t = re.sub(r'<meta name="claude:search" content="[^"]*">', '<meta name="claude:search" content="Klickbarer Entwurf für ein neues Aussehen einer Trainings-App fürs Handy, mit erfundenen Beispieldaten. Jeder Satz ist ein Strich: oben im Training stehen alle Übungen mit ihren Strichen, darunter gross Gewicht und Wiederholungen, in der Pause die Restzeit. Auf der Startseite liegen zwei farbige Karten übereinander, Upper blau und Lower orange. Schwarzer Grund, ein heller Hauptknopf, weiche Übergänge. Auch: Gym-Log, Trainingstagebuch, Workout-Tracker, App-Design.">', t, count=1)
 # Kein Weg zu den echten Daten: eigener Schlüssel, keine Cloud, nichts wird gelesen oder gespeichert
 tausch("const KEY = 'satz-fuer-satz-v1';", "const KEY = 'satz-fuer-satz-vorschau';")
 tausch('\ninitSync();\n', "\nsetSync('local');\n")

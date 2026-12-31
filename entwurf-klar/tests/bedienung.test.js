@@ -389,10 +389,12 @@ for (const [width, height] of SIZES) {
           if (el.closest('.dock, nav.tabs, #layer') && (b.bottom > vh + 0.5 || b.top < 0)) bad.push('nicht sichtbar: ' + el.innerText);
           for (const t of texts(el)) if (t.left < b.left + 2 || t.right > b.right - 2) bad.push(`Text zu breit: ${el.innerText} (${Math.round(t.left - b.left)} bis ${Math.round(t.right - b.left)} von ${Math.round(b.width)})`);
         }
-        for (const el of document.querySelectorAll('h1, .exname, .chip span, .tag b, .tag small, .taste, .primary, .reihe button, .zahl b, .zahl small, .saetze span, .heute b, nav.tabs button')) {
-          if (!el.checkVisibility() || el.matches('.mini')) continue;
-          const tops = new Set(texts(el).map(q => Math.round(q.top / 4)));
-          if (tops.size > 1) bad.push('bricht um: ' + el.innerText);
+        for (const el of document.querySelectorAll('h1, .exname, .chip span, .karte>button b, .karte>button small, .laeuft h2, .laeuft p, .heute li>:first-child, .taste, .primary, .reihe button, .zahl b, .zahl small, .saetze span, .heute b, nav.tabs button')) {
+          if (!el.checkVisibility() || el.matches('.mini, .vh')) continue;
+          /* In einer Zeile steht, was sich in der Höhe überlappt. „kg“ ist kleiner als die Zahl davor und beginnt darum etwas tiefer. */
+          const t = texts(el);
+          if (t.length && Math.max(...t.map(q => q.top)) > Math.min(...t.map(q => q.bottom)) - 4) bad.push('bricht um: ' + el.textContent);
+          if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow === 'hidden') bad.push('abgeschnitten: ' + el.textContent);
         }
         const m = document.querySelector('#main'); if (m && m.scrollWidth > m.clientWidth) bad.push('seitlich schiebbar: ' + m.scrollWidth);
         return bad;
